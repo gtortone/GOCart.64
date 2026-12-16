@@ -262,9 +262,10 @@ static REU_INLINE void reu_prefetch(ReuState &r) {
  *   static bool empty()               no cycle completed
  *   static uint8_t done()             wait for the next completed cycle (in
  *                                     order), data of a read cycle
- *   static void end()                 release the bus and the 6510 in the PHI2
+ *   static void end(last_write)       release the bus and the 6510 in the PHI2
  *                                     low phase after the last cycle, or
- *                                     after a next one if called late
+ *                                     after a next one if called late.
+ *                                     last_write: end of a fetch
  *
  * One C64 cycle per queued cycle; a cycle with an empty queue is lost but
  * harmless (idle cycle on the bus). Cycles taken by the VIC-II are skipped
@@ -399,7 +400,7 @@ static REU_INLINE void reu_transfer(ReuState &r) {
       }
    }
 
-   Bus::end();
+   Bus::end((cmd & REU_CMD_TYPE) == REU_TYPE_FETCH);
 
    if (store)
       reu_mem_write(r, store_addr, store_data);

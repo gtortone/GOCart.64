@@ -42,6 +42,15 @@
 #define REU_SAMPLE_MIN  200
 #define REU_SAMPLE_MAX  480
 
+/*
+ * 1: the cycle after a write is done also if BA has just gone low, like in
+ * the REC (effects synchronized to the raster may depend on it)
+ * 0: no transfer with BA low. Shell command "reu bawrite"
+ */
+#ifndef REU_BA_WRITE
+#define REU_BA_WRITE    1
+#endif
+
 extern ReuState reu;
 
 // bytes of the REU on this board (after psram_init)
@@ -105,6 +114,8 @@ struct ReuPioBus {
    // the last cycle was seen as soon as it ended
    static inline bool on_time;
 
+   static inline bool ba_write;        // see REU_BA_WRITE
+
    static REU_INLINE void begin(void) {
       c64_dma_assert();
       waiting = false;
@@ -143,13 +154,26 @@ struct ReuPioBus {
       return (uint8_t)REU_PIO->rxf[REU_SM];
    }
 
-   static REU_INLINE void end(void) {
+   static REU_INLINE void end(bool last_write) {
       // last cycle completed: stop in the PHI2 low phase that follows it. If
       // it ended some time ago (slow memory access), the phase may be almost
       // over: wait for the next one (idle cycle on the bus)
       if (!on_time)
          wait_high(PHI2);
       wait_low(PHI2);
+
+      // last write done with BA low: the REC keeps the 6510 stopped until a
+      // cycle with BA high has passed (BA still has the value of the last
+      // cycle here)
+      if (last_write && ba_write && !(sio_hw->gpio_in & BA_MASK)) {
+         bool ba;
+         do {
+            wait_high(PHI2);
+            busy_wait_at_least_cycles(20);
+            ba = sio_hw->gpio_in & BA_MASK;
+            wait_low(PHI2);
+         } while (!ba);
+      }
       hw_clear_bits(&REU_PIO->ctrl, 1u << (PIO_CTRL_SM_ENABLE_LSB + REU_SM));
       REU_PIO->sm[REU_SM].instr = PIO_MOV_PINDIRS_NULL;
       c64_dma_release();
@@ -178,6 +202,7 @@ static REU_INLINE void reu_go(uint8_t cmd, uint32_t ba_low) {
 //   reu               state
 //   reu basic         start BASIC with the REU
 //   reu sample <ns>   see REU_SAMPLE_NS, from the next start
+//   reu bawrite <on | off>   see REU_BA_WRITE, from the next start
 void reu_shell(char *args);
 
 #endif

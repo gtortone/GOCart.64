@@ -26,6 +26,7 @@ ReuState reu;
 
 static bool reu_started;
 static uint32_t reu_sample_ns = REU_SAMPLE_NS;
+static bool reu_ba_write = REU_BA_WRITE;
 
 void __attribute__((noinline)) __time_critical_func(reu_pins_to_pio)(void) {
    SET_DATA_MODE_IN
@@ -37,17 +38,15 @@ void __attribute__((noinline, optimize("O3"))) __time_critical_func(reu_run)(voi
    reu_transfer<ReuPioBus>(reu);
 }
 
-// spread a delay over the nops of the program from instruction first
-static void reu_set_delay(uint32_t first, uint32_t nops, uint32_t cycles) {
-   for (uint32_t i = 0; i < nops; i++) {
-      uint32_t n = cycles / (nops - i);
-      if (n < 1)
-         n = 1;
-      if (n > 32)
-         n = 32;
-      REU_PIO->instr_mem[first + i] = pio_encode_nop() | pio_encode_delay(n - 1);
-      cycles -= cycles > n ? n : cycles;
-   }
+// delay of a loop of the program (5 times: out null, 2 / jmp !osre)
+static void reu_set_delay(uint32_t first, uint32_t cycles) {
+   uint32_t n = (cycles + 2) / 5;
+   n = n < 2 ? 0 : n - 2;
+   if (n > 62)
+      n = 62;
+   uint32_t a = n > 31 ? 31 : n;
+   REU_PIO->instr_mem[first] = pio_encode_out(pio_null, 2) | pio_encode_delay(a);
+   REU_PIO->instr_mem[first + 1] = pio_encode_jmp_not_osre(first) | pio_encode_delay(n - a);
 }
 
 void reu_init(void) {
@@ -96,7 +95,7 @@ void reu_start(void) {
    sm_config_set_in_pins(&c, PINROMDATA);
    sm_config_set_jmp_pin(&c, BA);
    sm_config_set_out_shift(&c, true, false, 32);
-   sm_config_set_in_shift(&c, false, false, 32);
+   sm_config_set_in_shift(&c, false, true, 8);
    sm_config_set_clkdiv_int_frac(&c, 1, 0);
    pio_sm_init(REU_PIO, REU_SM, 0, &c);      // FIFOs cleared
 
@@ -106,9 +105,13 @@ void reu_start(void) {
    uint32_t khz = clock_get_hz(clk_sys) / 1000;
    uint32_t sample = (uint32_t)((uint64_t)reu_sample_ns * khz / 1000000);
    uint32_t idle = (uint32_t)((uint64_t)340 * khz / 1000000);
-   reu_set_delay(reu_bus_offset_do_read, 4, sample - before);
-   reu_set_delay(reu_bus_offset_do_hold, 3, idle - before - 1);
-   reu_set_delay(reu_bus_offset_do_idle, 3, idle - before);
+   reu_set_delay(reu_bus_offset_do_read, sample - before);
+   reu_set_delay(reu_bus_offset_hold, idle - before - 1);
+   reu_set_delay(reu_bus_offset_do_idle, idle - before);
+
+   REU_PIO->instr_mem[reu_bus_offset_ba_write] =
+      (reu_ba_write ? pio_encode_jmp_not_y(0) : pio_encode_jmp(0)) | pio_encode_delay(31);
+   ReuPioBus::ba_write = reu_ba_write;
 
    // X = idle cycle, no pin driven (Y: set by every transfer)
    pio_sm_put(REU_PIO, REU_SM, REU_WORD_IDLE);
@@ -168,16 +171,23 @@ void reu_shell(char *args) {
          return;
       }
       reu_sample_ns = ns;
+   } else if (token && strcmp(token, "bawrite") == 0) {
+      token = strtok(NULL, " ");
+      if (!token || (strcmp(token, "on") != 0 && strcmp(token, "off") != 0)) {
+         printf("reu: bawrite [on | off]\n");
+         return;
+      }
+      reu_ba_write = strcmp(token, "on") == 0;
    } else if (token) {
-      printf("usage: reu [basic | sample <ns>]\n");
+      printf("usage: reu [basic | sample <ns> | bawrite <on | off>]\n");
       return;
    }
 
    uint32_t size = reu_started ? reu.size : reu_size();
-   printf("reu: %s, %lu KB (%s), sample %lu ns (default %d, used from the next start)\n",
+   printf("reu: %s, %lu KB (%s), sample %lu ns (default %d), bawrite %s (used from the next start)\n",
           reu_started ? "on" : "off", (unsigned long)(size / 1024),
           size == REU_PSRAM_SIZE ? "PSRAM" : "SRAM",
-          (unsigned long)reu_sample_ns, REU_SAMPLE_NS);
+          (unsigned long)reu_sample_ns, REU_SAMPLE_NS, reu_ba_write ? "on" : "off");
    if (reu_started) {
       printf("reu: %lu transfers, %lu bytes, %lu verify errors",
              (unsigned long)reu.transfers, (unsigned long)reu.bytes,
