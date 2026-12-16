@@ -105,10 +105,6 @@ void board_setup(void) {
    c64_dma_bus_init();
    reu_init();
 
-   gpio_init(DOTCLK);
-   gpio_disable_pulls(DOTCLK);
-   gpio_set_dir(DOTCLK, GPIO_IN);
-
    gpio_init_mask(ADDR_GPIO_MASK | DATA_GPIO_MASK);
    gpio_set_dir_in_masked(ADDR_GPIO_MASK | DATA_GPIO_MASK);
 

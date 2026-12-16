@@ -21,7 +21,7 @@ pico_board_cmake_set_default(PICO_RP2350_A2_SUPPORTED, 1)
 //------------- PSRAM ------------//
 // QMI CS1 (XIP_CS1 is only on GPIO 0, 8, 19, 47). The PSRAM footprint on the
 // bottom side has CS on GPIO 0 (C64 A0): it is rewired to GPIO 47, which is
-// then no longer available for BUTTON2
+// not used for anything else
 #define GC_PSRAM_CS_PIN       47
 
 #include "weact_rp2350b_core.h"

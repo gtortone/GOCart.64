@@ -64,18 +64,16 @@ pico_board_cmake_set_default(PICO_RP2350_A2_SUPPORTED, 1)
 #define GC_IRQ_PIN            32
 #define GC_RESET_PIN          33 
 #define GC_DMA_PIN            38
-#define GC_DOTCLK_PIN         39
 #define GC_GAME_PIN           44
 #define GC_EXROM_PIN          45
 
 //------------- PSRAM ------------//
-// GC_PSRAM_CS_PIN: set by weact_rp2350b_core_psram.h (board with the PSRAM)
+// GC_PSRAM_CS_PIN: set by weact_rp2350b_core_psram.h (board with the PSRAM).
+// GPIO 47 is reserved for it, not used on the board without the PSRAM
 
 //------------ buttons ----------//
 #define GC_BUTTON1_PIN        46
-#ifndef GC_PSRAM_CS_PIN
-#define GC_BUTTON2_PIN        47    // with the PSRAM: its chip select
-#endif
+#define GC_BUTTON2_PIN        39
 
 //------------ debug ------------//
 // UART1 on the free pins of the EXT SPI header (GPIO 40/41 are used by the

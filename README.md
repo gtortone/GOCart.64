@@ -197,8 +197,8 @@ Two board definitions are available in `boards/`:
 
 | Board | Description |
 |---|---|
-| `weact_rp2350b_core` | Without PSRAM, GPIO 47 = button 2 |
-| `weact_rp2350b_core_psram` | 8 MB PSRAM. Its footprint has the chip select on GPIO 0 (C64 A0): it is rewired to GPIO 47 (QMI CS1), which is then not available for button 2 |
+| `weact_rp2350b_core` | Without PSRAM (GPIO 47 not used) |
+| `weact_rp2350b_core_psram` | 8 MB PSRAM. Its footprint has the chip select on GPIO 0 (C64 A0): it is rewired to GPIO 47 (QMI CS1) |
 
 ### Pin assignment
 
@@ -213,14 +213,13 @@ Two board definitions are available in `boards/`:
 | C64 D0-D7 | 23-30 |
 | NMI, IRQ, RESET | 31, 32, 33 |
 | DMA | 38 |
-| DOT clock | 39 |
 | GAME, EXROM | 44, 45 |
 | SD card (SPI0): SCK, TX, RX, CS | 34, 35, 36, 37 |
 | EXT header (SPI1): RX, CS, SCK, TX | 40, 41, 42, 43 |
 | I2C0 slave: SDA, SCL | 40, 41 |
 | Debug UART1: TX, RX | 42, 43 |
-| Button 1 | 46 |
-| Button 2 / PSRAM CS | 47 |
+| Button 1, button 2 | 46, 39 |
+| PSRAM CS | 47 |
 
 ## Building
 
