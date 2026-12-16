@@ -88,9 +88,14 @@ if the board has one (see [PSRAM](#psram)).
 ## REU
 
 A REU is emulated for the programs, 1 MB on the boards with the PSRAM, 256K
-(like the Commodore 1764) on the others: select a PRG or P00 file, or a program
-of a disk or tape image, with SHIFT+RETURN, then "Run with REU support".
+(like the Commodore 1764) on the others. PRG and P00 files and the programs of
+disk and tape images are started with it: nothing to do.
 
+- To start a program without the REU, select it with SHIFT+RETURN, then "Run
+  without REU".
+- To have it always off: `reu=0` in the configuration file, or `reu off` in the
+  debug shell. The options menu has then "Run with REU support".
+- While the REU is on, the EF3 USB registers are not available to the program.
 - The REU memory is in the PSRAM or, without it, in the SRAM of the RP2350. The
   REU is not available with cartridge images (they use the same memory, and
   many of them the same I/O area, `$DF00-$DFFF`).
@@ -161,6 +166,7 @@ The values can also be set from the debug shell (`bus edge <n> hold <n> save`).
 | `path=`, `file=` | Directory and file of the last launched file (the menu starts there) |
 | `bus_edge=` | Edge delay in cycles (only if not the default) |
 | `bus_hold=` | Hold time in cycles (only if not the default) |
+| `reu=0` | Programs started without the REU |
 
 ## Hardware
 
@@ -264,7 +270,7 @@ on UART1 (GPIO 42 TX, 43 RX).
 | `bus [edge <n>] [hold <n>] [default] [save]` | Bus timing values |
 | `bus scan <file.crt> [seconds [from to [step [repeat]]]]` | Start an EasyFlash CRT with every edge delay value; crashes (JAM, BRK) are detected |
 | `psram [test [kb]]` | PSRAM information and memory test |
-| `reu [basic \| sample <ns> \| bawrite <on \| off>]` | REU registers and transfer counters; start BASIC with the REU; time from the PHI2 edge to the data sample; write cycle with BA just gone low, like the real REU |
+| `reu [on \| off \| basic \| sample <ns> \| bawrite <on \| off>]` | REU registers and transfer counters; start the programs with or without the REU (saved); start BASIC with the REU; time from the PHI2 edge to the data sample; write cycle with BA just gone low, like the real REU |
 | `cputrace ...` | EasyFlash CPU trace (`EF_DEBUG_CPU_TRACE` in `include/bus_diag.h`): every bus cycle recorded, with triggers on addresses, JAM and BRK |
 | `info` | Memory usage |
 

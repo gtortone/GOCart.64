@@ -191,8 +191,9 @@ uint8_t handle_file_options(const char *file_name, uint8_t file_type, uint8_t el
 
    OPTIONS_STATE *options = build_options("File Options", file_name);
    options_add_select(options, "Run", SELECT_FLAG_ACCEPT, element_no);
-   options_add_select(options, reu_size() >= 1024 * 1024 ? "Run with REU support (1 MB)" :
-                      "Run with REU support (256K)", SELECT_FLAG_ACCEPT | SELECT_FLAG_REU, element_no);
+   options_add_select(options, reu_enabled ? "Run without REU" :
+                      reu_size() >= 1024 * 1024 ? "Run with REU support (1 MB)" :
+                      "Run with REU support (256K)", SELECT_FLAG_ACCEPT | SELECT_FLAG_REU_INVERT, element_no);
    options_add_dir(options, "Cancel");
 
    return handle_options();

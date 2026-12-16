@@ -11,7 +11,8 @@
  *   file=<selected file>
  *   bus_edge=<cycles>    bus loop edge delay (c64_bus_edge_cycles)
  *   bus_hold=<cycles>    bus loop hold time (c64_bus_hold_cycles)
- * The bus timing lines are written only when the values differ from the
+ *   reu=0                programs started without the REU (reu_enabled)
+ * The REU line is written only when it is off, the bus timing lines are written only when the values differ from the
  * defaults (C64_BUS_EDGE_DELAY_CYCLES / C64_BUS_HOLD_CYCLES).
  */
 

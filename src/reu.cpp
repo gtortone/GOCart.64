@@ -13,6 +13,7 @@
 #include "c64_interface.h"
 #include "cartridge.h"
 #include "psram.h"
+#include "config.h"
 #include "reu.h"
 
 #define REU_ADDR_PINS      17          // A0-A15, R/W
@@ -23,6 +24,7 @@ static_assert(GC_ADDR0_PIN == 0 && GC_RW_PIN == 16 && GC_DATA0_PIN == 23 &&
 static_assert(REU_SRAM_SIZE <= CRT_BUFFER_SIZE, "REU memory larger than crt_buf");
 
 ReuState reu;
+bool reu_enabled = true;
 
 static bool reu_started;
 static uint32_t reu_sample_ns = REU_SAMPLE_NS;
@@ -163,7 +165,10 @@ void reu_shell(char *args) {
       return;
    }
 
-   if (token && strcmp(token, "sample") == 0) {
+   if (token && (strcmp(token, "on") == 0 || strcmp(token, "off") == 0)) {
+      reu_enabled = strcmp(token, "on") == 0;
+      printf("reu: %s\n", config_save() ? "saved" : "save FAILED");
+   } else if (token && strcmp(token, "sample") == 0) {
       token = strtok(NULL, " ");
       uint32_t ns = token ? strtoul(token, NULL, 10) : 0;
       if (ns < REU_SAMPLE_MIN || ns > REU_SAMPLE_MAX) {
@@ -179,11 +184,12 @@ void reu_shell(char *args) {
       }
       reu_ba_write = strcmp(token, "on") == 0;
    } else if (token) {
-      printf("usage: reu [basic | sample <ns> | bawrite <on | off>]\n");
+      printf("usage: reu [on | off | basic | sample <ns> | bawrite <on | off>]\n");
       return;
    }
 
    uint32_t size = reu_started ? reu.size : reu_size();
+   printf("reu: programs started %s the REU\n", reu_enabled ? "with" : "without");
    printf("reu: %s, %lu KB (%s), sample %lu ns (default %d), bawrite %s (used from the next start)\n",
           reu_started ? "on" : "off", (unsigned long)(size / 1024),
           size == REU_PSRAM_SIZE ? "PSRAM" : "SRAM",

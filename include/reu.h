@@ -53,6 +53,10 @@
 
 extern ReuState reu;
 
+// programs are started with the REU (default), "reu=" in the configuration
+// file. The options menu of a program has the opposite choice
+extern bool reu_enabled;
+
 // bytes of the REU on this board (after psram_init)
 uint32_t reu_size(void);
 
@@ -200,6 +204,7 @@ static REU_INLINE void reu_go(uint8_t cmd, uint32_t ba_low) {
 
 // shell command (DEBUG build), args: rest of the command line (may be NULL)
 //   reu               state
+//   reu on | off      programs started with the REU or not, saved
 //   reu basic         start BASIC with the REU
 //   reu sample <ns>   see REU_SAMPLE_NS, from the next start
 //   reu bawrite <on | off>   see REU_BA_WRITE, from the next start

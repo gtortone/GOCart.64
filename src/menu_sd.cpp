@@ -23,6 +23,7 @@
 
 #include "menu_sd.h"
 #include "menu_options.h"
+#include "reu.h"
 #include "menu.h"
 #include "filesystem.h"
 #include "file_types.h"
@@ -499,7 +500,7 @@ uint8_t sd_handle_load(SD_STATE *state, const char *file_name, uint8_t file_type
 
          // the launcher is restarted in EF3 mode: from here on the menu
          // protocol is no longer available, a failed transfer is only logged
-         if (run_prg(PRG_BUF, size, name, flags & SELECT_FLAG_REU))
+         if (run_prg(PRG_BUF, size, name, reu_enabled != !!(flags & SELECT_FLAG_REU_INVERT)))
             config_save();      // start from here at the next power on
          return CMD_WAIT_SYNC;
       }

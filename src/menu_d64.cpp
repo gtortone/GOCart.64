@@ -30,6 +30,7 @@
 #include "menu_image.h"
 #include "menu_sd.h"
 #include "menu_options.h"
+#include "reu.h"
 #include "file_types.h"
 #include "cartridge.h"
 #include "config.h"
@@ -212,7 +213,7 @@ static uint8_t d64_select(D64_STATE *state, uint8_t flags, uint8_t element_no) {
 
    // the launcher is restarted in EF3 mode: from here on the menu protocol
    // is no longer available, a failed transfer is only logged
-   if (run_prg(PRG_BUF, size, name, flags & SELECT_FLAG_REU))
+   if (run_prg(PRG_BUF, size, name, reu_enabled != !!(flags & SELECT_FLAG_REU_INVERT)))
       config_save();      // start from this directory at the next power on
    return CMD_WAIT_SYNC;
 }

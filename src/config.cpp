@@ -6,6 +6,7 @@
 #include "file_types.h"
 #include "cartridge.h"
 #include "c64_bus.h"
+#include "reu.h"
 #include <stdlib.h>
 
 extern CFG_FILE cfg_file;
@@ -70,6 +71,8 @@ bool config_load(void) {
       } else if (strncmp(line, "bus_hold=", 9) == 0) {
          if (!config_bus_value(&c64_bus_hold_cycles, line + 9, end))
             printf("config: bad bus_hold value\n");
+      } else if (strncmp(line, "reu=", 4) == 0) {
+         reu_enabled = line + 4 >= end || line[4] != '0';
       }
 
       // next line
@@ -83,9 +86,10 @@ bool config_load(void) {
       cfg_file.file[0] = 0;
    }
 
-   printf("config: path '%s', file '%s', bus edge %lu, hold %lu cycles\n",
+   printf("config: path '%s', file '%s', bus edge %lu, hold %lu cycles, REU %s\n",
           cfg_file.path, cfg_file.file,
-          (unsigned long)c64_bus_edge_cycles, (unsigned long)c64_bus_hold_cycles);
+          (unsigned long)c64_bus_edge_cycles, (unsigned long)c64_bus_hold_cycles,
+          reu_enabled ? "on" : "off");
    return path_ok;
 }
 
@@ -98,8 +102,6 @@ bool config_save(void) {
 
    bool bus_default = c64_bus_edge_cycles == C64_BUS_EDGE_DELAY_CYCLES &&
                       c64_bus_hold_cycles == C64_BUS_HOLD_CYCLES;
-   if (!cfg_file.path[0] && bus_default)
-      return false;
 
    FIL file;
    if (!file_open(&file, CONFIG_FILE, FA_WRITE|FA_CREATE_ALWAYS))
@@ -118,6 +120,8 @@ bool config_save(void) {
                (unsigned long)c64_bus_edge_cycles, (unsigned long)c64_bus_hold_cycles);
       ok = config_write_str(&file, line);
    }
+   if (ok && !reu_enabled)
+      ok = config_write_str(&file, "reu=0\n");
 
    ok = file_close(&file) && ok;
 

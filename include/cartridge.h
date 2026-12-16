@@ -60,8 +60,8 @@ bool launcher_running(void);
 // for the EasyFlash save file "<name>.sav"; NULL: changes are not saved
 uint8_t run_cart(IDataReader &r, const char *file_name = NULL);
 uint8_t run_launcher(void);
-// reu: with the REU emulation (see reu.h)
-bool run_prg(const uint8_t *prg, uint32_t size, const char *name, bool reu = false);
+// with_reu: with the REU emulation (see reu.h, reu_enabled)
+bool run_prg(const uint8_t *prg, uint32_t size, const char *name, bool with_reu);
 
 // BASIC with the REU emulation, no program loaded
 void run_basic_reu(void);

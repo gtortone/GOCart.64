@@ -4,6 +4,7 @@
 
 #include "shell_test.h"
 #include "cartridge.h"
+#include "reu.h"
 #include "filesystem.h"
 #include "file_types.h"
 #include "menu_sd.h"
@@ -179,14 +180,14 @@ static bool test_launch(const char *file_name) {
       case FILE_PRG:
       case FILE_P00: {
          uint32_t size = sd_load_prg(file_name, file_type, name, sizeof(name));
-         return size && run_prg(PRG_BUF, size, name);
+         return size && run_prg(PRG_BUF, size, name, reu_enabled);
       }
 
       case FILE_T64:
       case FILE_D64: {
          name[0] = 0;
          uint32_t size = test_load_image_prg(file_name, file_type, name);
-         return size && run_prg(PRG_BUF, size, name);
+         return size && run_prg(PRG_BUF, size, name, reu_enabled);
       }
    }
 
