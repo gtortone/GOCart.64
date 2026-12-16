@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 
 # Build "REU TEST" PRG: checks the REU emulation of GOCart.64 (or any REU).
-# Start it from the launcher with SHIFT+RETURN, "Run with REU support".
+# Start it from the launcher like any program: the REU is on by default (if it
+# was turned off with "reu off": SHIFT+RETURN, "Run with REU support").
 #
 # The tests are repeated forever with a different data pattern, with the
 # screen and 8 sprites on (the VIC-II stops the transfers all the time):
@@ -22,6 +23,8 @@
 # For every test: OK, or the number of failed passes and, for the data
 # comparisons, the last wrong byte: address, expected, read. TIMING shows the
 # cycles in excess (low digit) of every transfer of TIMINGS: all 0 if right.
+# The VERIFY test makes one verify error per pass on purpose: the "verify
+# errors" of the shell command "reu" count them, they are not failures.
 #
 # usage: mkprg_reutest.py [file.prg]
 import struct, sys
