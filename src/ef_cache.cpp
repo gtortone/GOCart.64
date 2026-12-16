@@ -15,10 +15,10 @@
 #include "bus_diag.h"
 #include "ef_cache.h"
 
-// crt_map index -> 8K chunk pointer (built by run_cart, read by core1):
+// crt_map index -> chunk pointer (built by run_cart, read by core1):
 // EasyFlash ROML banks, then ROMH banks; Ocean, C64 Game System, Magic Desk:
-// 8K banks (up to EF_MAP_SIZE). NULL: chunk in the PSRAM, not in the cache
-// (see the PSRAM chunk cache)
+// 8K banks, Magic Desk 16: 16K banks (up to EF_MAP_SIZE). NULL: chunk in the
+// PSRAM, not in the cache (see the PSRAM chunk cache)
 uint8_t *ef_tab[EF_MAP_SIZE];
 
 // EasyFlash: first free 8K chunk and erased chunk (used by EAPI writes)
@@ -29,11 +29,12 @@ static uint32_t ef_next_chunk;
 uint32_t ef_crt_hash;
 
 bool ef_psram;                                  // cartridge data in the PSRAM
+uint32_t ef_chunk_size = EF_CHUNK_SIZE;          // 16K for Magic Desk 16
 static uint8_t ef_slot_chunk[EF_SLOTS];          // slot -> chunk, EF_CHUNK_NONE: free
 static uint8_t ef_chunk_slot[EF_MAP_SIZE];       // chunk -> slot, EF_NO_SLOT
 static uint32_t ef_victim;                       // next slot to replace (round robin)
 // slots used by the cache (<= EF_SLOTS: GMod2 keeps the last one for its
-// EEPROM), set by core0 before core1 starts
+// EEPROM, Magic Desk 16 uses 16K slots), set by core0 before core1 starts
 uint32_t ef_nslots = EF_SLOTS;
 volatile uint32_t ef_misses;              // cache misses served by core1
 volatile uint32_t ef_last_miss_us;        // timer (low 32 bits) at the last miss
@@ -77,10 +78,11 @@ static uint32_t __attribute__((noinline)) __scratch_y("ef_cache_load") ef_cache_
 
    const volatile uint32_t *src = (const volatile uint32_t *)EF_PSRAM_CHUNK(chunk);
    uint32_t *dst = (uint32_t *)EF_SLOT(slot);
-   for (uint32_t i = 0; i < EF_CHUNK_SIZE / 4; i++)
+   const uint32_t words = ef_chunk_size / 4;
+   for (uint32_t i = 0; i < words; i++)
       dst[i] = src[i];
    // check: read again, a word that differs is read until two reads agree
-   for (uint32_t i = 0; i < EF_CHUNK_SIZE / 4; i++) {
+   for (uint32_t i = 0; i < words; i++) {
       uint32_t v = src[i];
       if (v != dst[i]) {
          uint32_t w;
@@ -98,7 +100,7 @@ static uint32_t __attribute__((noinline)) __scratch_y("ef_cache_load") ef_cache_
 
 // slot of a cached chunk pointer (EF_SLOTS: erased chunk)
 static inline __attribute__((always_inline)) uint32_t ef_slot_of(const uint8_t *ptr) {
-   return (uint32_t)(ptr - crt_buf) / EF_CHUNK_SIZE;
+   return (uint32_t)(ptr - crt_buf) / ef_chunk_size;
 }
 
 // core1: a bank register write selected chunks not in the cache: crt_map
@@ -282,40 +284,49 @@ void easyflash_build_tables(uint8_t chunks) {
    }
 }
 
-// 8K bank cartridges (Ocean, C64 Game System, Magic Desk): bank pointers
-// from the chunk map built by CRTParser (parse8KPackedChip). Erased or
+// 8K bank cartridges (Ocean, C64 Game System, Magic Desk) and Magic Desk 16
+// (16K banks and chunks): bank pointers from the chunk map built by CRTParser
+// (parse8KPackedChip, parse16KPackedChip). Erased or
 // missing banks point to an erased chunk. In the PSRAM: the chunks are
 // loaded into the cache when selected (see the PSRAM chunk cache).
-void packed_build_tables(uint8_t chunks, const char *name) {
+void packed_build_tables(uint8_t chunks, const char *name, uint32_t chunk_size) {
+
+   ef_chunk_size = chunk_size;
+   const uint32_t kb = chunk_size / 1024;
 
    uint8_t erased = 0;
    for (int i = 0; i < EF_MAP_SIZE; i++)
       erased += crt_map[i] == EF_CHUNK_NONE;
 
    if (ef_psram) {
+      // the erased chunk is in the slot after the last one
       uint8_t *blank = EF_SLOT(EF_SLOTS);
-      memset(blank, 0xFF, EF_CHUNK_SIZE);
+      if (chunk_size == MD16_CHUNK_SIZE) {
+         ef_nslots = EF_SLOTS_16K;
+         blank = EF_SLOT(EF_SLOTS_16K);
+      }
+      memset(blank, 0xFF, chunk_size);
       ef_blank = blank;
       for (int i = 0; i < EF_MAP_SIZE; i++)
          ef_tab[i] = (crt_map[i] == EF_CHUNK_NONE) ? blank : NULL;
-      printf("%s: %d chunks (8K) in the PSRAM\n", name, chunks);
+      printf("%s: %d chunks (%luK) in the PSRAM\n", name, chunks, (unsigned long)kb);
       ef_cache_fill(chunks);
       return;
    }
 
    uint8_t *blank = NULL;
-   if ((uint32_t)(chunks + 1) * EF_CHUNK_SIZE <= sizeof(crt_buf)) {
-      blank = crt_buf + (uint32_t)chunks * EF_CHUNK_SIZE;
-      memset(blank, 0xFF, EF_CHUNK_SIZE);
+   if ((uint32_t)(chunks + 1) * chunk_size <= sizeof(crt_buf)) {
+      blank = crt_buf + (uint32_t)chunks * chunk_size;
+      memset(blank, 0xFF, chunk_size);
    }
    for (int i = 0; i < EF_MAP_SIZE; i++) {
       uint8_t c = crt_map[i];
       // no room for an erased chunk: the buffer is full of unique banks
       ef_tab[i] = (c == EF_CHUNK_NONE) ? (blank ? blank : crt_buf) :
-                                         crt_buf + (uint32_t)c * EF_CHUNK_SIZE;
+                                         crt_buf + (uint32_t)c * chunk_size;
    }
 
-   printf("%s: %d chunks (8K) used%s\n", name, chunks,
+   printf("%s: %d chunks (%luK) used%s\n", name, chunks, (unsigned long)kb,
           (erased && !blank) ? " (W: no erased chunk)" : "");
 }
 

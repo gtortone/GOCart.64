@@ -339,8 +339,8 @@ uint8_t run_cart(IDataReader &r, const char *file_name) {
    static core1_args_t args;
 
    // a CRT larger than crt_buf is loaded into the PSRAM (EasyFlash, Ocean,
-   // C64GS, Magic Desk, see the PSRAM chunk cache), crt_buf is the transfer
-   // buffer
+   // C64GS, Magic Desk, GMod2, Magic Desk 16, see the PSRAM chunk cache),
+   // crt_buf is the transfer buffer
    bool to_psram = psram_size() >= EF_PSRAM_MAX && r.size() > sizeof(crt_buf);
    PsramBounceReader pr(r, crt_buf, sizeof(crt_buf));
    CRTParser *crt = to_psram ?
@@ -365,10 +365,10 @@ uint8_t run_cart(IDataReader &r, const char *file_name) {
       parsed = pr.seek(0) && crt->parse();
    }
    uint16_t type = parsed ? crt->getType() : 0;
-   bool psram_type = type == 32 || type == 5 || type == 15 || type == 19 || type == 60;
+   bool psram_type = type == 32 || type == 5 || type == 15 || type == 19 || type == 60 || type == 85;
    if (parsed != true || (to_psram && !psram_type)) {
       if (to_psram && parsed && !psram_type)
-         printf("E: cartridge too large (only EasyFlash, Ocean, C64GS, Magic Desk, GMod2 can use the PSRAM)\n");
+         printf("E: cartridge too large (only EasyFlash, Ocean, C64GS, Magic Desk, GMod2, Magic Desk 16 can use the PSRAM)\n");
       printf("E: CRT parsing error\n");
       delete crt;
       c64_release_reset();      // no cartridge: the C64 starts BASIC
@@ -444,6 +444,16 @@ uint8_t run_cart(IDataReader &r, const char *file_name) {
          packed_build_tables(crt->getEasyFlashChunks(), "Magic Desk");
          printf("cart: Magic Desk\n");
          multicore_launch_core1(run_cart_magic_desk);
+         multicore_fifo_push_blocking((uint32_t)&args);
+         break;
+
+      case 85:
+         // Magic Desk 16 (85): banks not in the CRT (erased) do not count in
+         // its size, the decoded bits depend on the highest bank
+         packed_build_tables(crt->getEasyFlashChunks(), "Magic Desk 16", MD16_CHUNK_SIZE);
+         args.bank_mask = cart_bank_mask(((uint32_t)crt->getLastBank() + 1) * 8*1024);
+         printf("cart: Magic Desk 16\n");
+         multicore_launch_core1(run_cart_magic_desk16);
          multicore_fifo_push_blocking((uint32_t)&args);
          break;
 
@@ -734,6 +744,75 @@ CART_FUNC void __time_critical_func(run_cart_magic_desk)(void) {
 
    core1_args_t *p = (core1_args_t*) multicore_fifo_pop_blocking();
    MagicDeskCart cart = { ef_tab[0], p->bank_mask, ROM_MASK_8K };
+
+   c64_reset();
+   /* uint32_t irqstatus = */ save_and_disable_interrupts();
+
+   c64_bus_loop(cart);
+}
+
+//
+
+/*
+ * Magic Desk 16 (85)
+ *
+ * $DE00-$DEFF write (the address is not decoded): bit 0-6 = 16K bank (ROML
+ * and ROMH), bit 7 = 1 cartridge disabled (EXROM and GAME high)
+ * 16K banks packed as 16K chunks: ef_tab[bank] (see parse16KPackedChip), in
+ * the PSRAM for images larger than crt_buf (up to 2 MB)
+ */
+struct MagicDesk16Cart {
+
+   static constexpr uint32_t COMMIT_SEL = IO1_MASK;
+
+   uint8_t *rom_ptr;
+   uint32_t bank_mask;
+   uint32_t rom_mask;      // ROML+ROMH when on, none when off
+
+   CART_METHOD bool cpu_read(uint32_t control, uint8_t &data) {
+      if (ROM_SEL(control, rom_mask)) {
+         data = rom_ptr[bus_addr(control) & 0x3FFF];
+         return true;
+      }
+      return false;
+   }
+
+   CART_METHOD void commit(uint32_t control) {
+
+      if (control & RW_MASK)
+         return;
+
+      uint8_t data = bus_data(control);
+
+      if (!(data & 0x80)) {
+         // unused bank bits are not decoded: banks mirror like on real hardware
+         rom_ptr = ef_bank_chunk(data & 0x7F & bank_mask);
+         c64_set_exrom_game(0, 0);     // 16K
+         rom_mask = ROM_MASK_16K;
+      } else {
+         c64_set_exrom_game(1, 1);     // none
+         rom_mask = ROM_MASK_OFF;
+      }
+   }
+
+   // cartridge on/off takes effect during the write cycle (see early_commit
+   // in c64_bus.h), the bank is switched at the end of the cycle
+   CART_METHOD void early_commit(uint32_t control) {
+      if (bus_data(control) & 0x80)
+         c64_set_exrom_game(1, 1);     // none
+      else
+         c64_set_exrom_game(0, 0);     // 16K
+   }
+
+   CART_METHOD bool vic_enabled(void) { return false; }
+
+   CART_METHOD uint8_t vic_read(uint32_t addr) { (void)addr; return 0; }
+};
+
+CART_FUNC void __time_critical_func(run_cart_magic_desk16)(void) {
+
+   core1_args_t *p = (core1_args_t*) multicore_fifo_pop_blocking();
+   MagicDesk16Cart cart = { ef_tab[0], p->bank_mask, ROM_MASK_16K };
 
    c64_reset();
    /* uint32_t irqstatus = */ save_and_disable_interrupts();

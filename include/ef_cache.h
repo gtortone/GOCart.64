@@ -2,8 +2,8 @@
 #define EF_CACHE_H
 
 /*
- * Cartridge chunk tables (8K chunks of crt_buf, see CRTParser) and the PSRAM
- * chunk cache (ef_cache.cpp)
+ * Cartridge chunk tables (8K chunks of crt_buf, 16K for Magic Desk 16, see
+ * CRTParser) and the PSRAM chunk cache (ef_cache.cpp)
  */
 
 #include <stdint.h>
@@ -20,6 +20,10 @@
  * their banks are chunks too (crt_map[bank], ef_tab[bank]), a bank register
  * write that selects a chunk not in the cache is served the same way
  * (ef_bank_chunk). Below, "bank 0" is crt_map[0] and crt_map[EF_BANKS].
+ *
+ * Magic Desk 16 (16K banks, up to 2 MB) works in the same way with 16K chunks
+ * (ef_chunk_size), one for each bank: the tables have the same size, the cache
+ * has EF_SLOTS_16K slots and a miss copies 16K.
  *
  * An EasyFlash CRT larger than crt_buf (up to 1 MB) is loaded into the PSRAM:
  * chunk n (8K, same packing as in crt_buf, see CRTParser) at PSRAM offset
@@ -52,9 +56,12 @@
 #else
 #define EF_SLOTS              (CRT_BUFFER_SIZE / EF_CHUNK_SIZE - 1)
 #endif
-#define EF_SLOT(n)            (crt_buf + (uint32_t)(n) * EF_CHUNK_SIZE)
-#define EF_PSRAM_CHUNK(c)     PSRAM_UNCACHED((uint32_t)(c) * EF_CHUNK_SIZE)
-#define EF_PSRAM_MAX          ((uint32_t)EF_MAP_SIZE * EF_CHUNK_SIZE)
+// the same space as 16K slots (EF_SLOTS + 1: the erased chunk is included)
+#define EF_SLOTS_16K          ((EF_SLOTS + 1) / 2 - 1)
+#define EF_SLOT(n)            (crt_buf + (uint32_t)(n) * ef_chunk_size)
+#define EF_PSRAM_CHUNK(c)     PSRAM_UNCACHED((uint32_t)(c) * ef_chunk_size)
+// largest image: EF_MAP_SIZE chunks of 16K (8K chunks: 1 MB, see CRTParser)
+#define EF_PSRAM_MAX          ((uint32_t)EF_MAP_SIZE * MD16_CHUNK_SIZE)
 #define EF_NO_SLOT            0xFF
 
 // end of crt_buf used by the CPU trace, if enabled (see bus_diag.h)
@@ -67,10 +74,10 @@
 extern uint8_t crt_buf[CRT_BUFFER_SIZE];
 extern uint8_t crt_map[EF_MAP_SIZE];
 
-// crt_map index -> 8K chunk pointer (built by run_cart, read by core1):
+// crt_map index -> chunk pointer (built by run_cart, read by core1):
 // EasyFlash ROML banks, then ROMH banks; Ocean, C64 Game System, Magic Desk,
-// GMod2: 8K banks (up to EF_MAP_SIZE). NULL: chunk in the PSRAM, not in the
-// cache
+// GMod2: 8K banks, Magic Desk 16: 16K banks (up to EF_MAP_SIZE). NULL: chunk
+// in the PSRAM, not in the cache
 extern uint8_t *ef_tab[EF_MAP_SIZE];
 static uint8_t ** const ef_roml = ef_tab;
 static uint8_t ** const ef_romh = ef_tab + EF_BANKS;
@@ -79,8 +86,11 @@ static uint8_t ** const ef_romh = ef_tab + EF_BANKS;
 extern uint32_t ef_crt_hash;
 
 extern bool ef_psram;                     // cartridge data in the PSRAM
+// chunk size: EF_CHUNK_SIZE, or MD16_CHUNK_SIZE (Magic Desk 16), set by core0
+// before core1 starts
+extern uint32_t ef_chunk_size;
 // slots used by the cache (<= EF_SLOTS: GMod2 keeps the last one for its
-// EEPROM), set by core0 before core1 starts
+// EEPROM, Magic Desk 16 uses 16K slots), set by core0 before core1 starts
 extern uint32_t ef_nslots;
 extern volatile uint32_t ef_misses;       // cache misses served by core1
 extern volatile uint32_t ef_last_miss_us; // timer (low 32 bits) at the last miss
@@ -95,8 +105,8 @@ static inline __attribute__((always_inline)) void ef_cache_miss(uint8_t bank) {
    ef_cache_miss2(bank, EF_BANKS + bank);
 }
 
-// 8K bank (Ocean, C64 Game System, Magic Desk): pointer to its chunk, loaded
-// into the cache first if needed
+// 8K bank (Ocean, C64 Game System, Magic Desk) or 16K bank (Magic Desk 16):
+// pointer to its chunk, loaded into the cache first if needed
 static inline __attribute__((always_inline)) uint8_t *ef_bank_chunk(uint32_t bank) {
    uint8_t *p = ef_tab[bank];
    if (__builtin_expect(!p, 0)) {
@@ -120,6 +130,7 @@ uint8_t *ef_data(uint8_t bank, bool romh, bool alloc);
 // cartridge stopped: cache unused, all the slots available again
 static inline void ef_cache_stop(void) {
    ef_psram = false;
+   ef_chunk_size = EF_CHUNK_SIZE;
    ef_nslots = EF_SLOTS;
 }
 
@@ -127,9 +138,9 @@ static inline void ef_cache_stop(void) {
 // (in the PSRAM: tables of the cache, filled by ef_cache_fill())
 void easyflash_build_tables(uint8_t chunks);
 
-// 8K bank cartridges: bank pointers from the chunk map (in the PSRAM: the
-// cache is filled too)
-void packed_build_tables(uint8_t chunks, const char *name);
+// 8K bank cartridges (Magic Desk 16: 16K banks, chunk_size MD16_CHUNK_SIZE):
+// bank pointers from the chunk map (in the PSRAM: the cache is filled too)
+void packed_build_tables(uint8_t chunks, const char *name, uint32_t chunk_size = EF_CHUNK_SIZE);
 
 /*
  * Reader for a CRT loaded into the PSRAM: the data goes through a buffer in
@@ -171,8 +182,8 @@ public:
    }
 
    // after the load: the PSRAM holds the data written, false if it differs.
-   // Checked when written in order from offset 0 (EasyFlash); the 8K bank
-   // types write an erased or repeated bank again over the same chunk: then
+   // Checked when written in order from offset 0 (EasyFlash); the 8K and 16K
+   // bank types write over the chunk of an erased bank: then
    // only the read back of every write (above) applies
    bool check(void) const {
       return !contiguous || ef_save_hash(PSRAM_UNCACHED(0), written) == hash;

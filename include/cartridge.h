@@ -45,7 +45,8 @@ typedef struct {
     uint8_t **crt_banks;
     uint8_t *crt_map;
     bool ultimax;           // cartridge starts in Ultimax mode (CRT header)
-    uint32_t bank_mask;     // 8K bank number bits decoded by the cartridge
+    uint32_t bank_mask;     // bank number bits decoded by the cartridge (8K banks,
+                            // Magic Desk 16: 16K banks)
     uint32_t rom_mask;      // ROM select lines answered (see cart_rom_mask)
     uint8_t subtype;        // hardware subtype (CRT header), e.g. RGCD/Hucky
 } core1_args_t;
@@ -86,6 +87,7 @@ void cart_poll(void);
 
 void run_cart_normal(void);
 void run_cart_magic_desk(void);
+void run_cart_magic_desk16(void);
 void run_cart_ocean(void);
 void run_cart_fun_play(void);
 void run_cart_super_games(void);

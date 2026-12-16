@@ -16,10 +16,11 @@ TYPES = {
     16: 'Warp Speed', 17: 'Dinamic', 18: 'Zaxxon', 19: 'Magic Desk',
     20: 'Super Snapshot 5', 21: 'Comal-80', 32: 'EasyFlash', 36: 'Retro Replay',
     43: 'Prophet64', 53: 'Pagefox', 57: 'RGCD/Hucky', 60: 'GMod2',
+    85: 'Magic Desk 16',
 }
 
 # types supported by GOCart.64
-SUPPORTED = {0, 4, 5, 7, 8, 11, 12, 13, 15, 16, 17, 18, 19, 21, 32, 43, 57}
+SUPPORTED = {0, 4, 5, 7, 8, 11, 12, 13, 15, 16, 17, 18, 19, 21, 32, 43, 57, 60, 85}
 
 def crt_info(path):
     with open(path, 'rb') as f:

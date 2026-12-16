@@ -13,6 +13,9 @@
 #define EF_CHUNK_SIZE   (8 * 1024)
 #define EF_CHUNK_NONE   0xFF
 
+// Magic Desk 16: 16K banks packed as 16K chunks, up to EF_MAP_SIZE (2 MB)
+#define MD16_CHUNK_SIZE (16 * 1024)
+
 struct ChipBlock {
    uint8_t type;              // 0:ROM, 1:RAM, 2:FLASH
    uint8_t number;
@@ -53,6 +56,11 @@ public:
 
    uint32_t getSize(void) {
       return size;
+   }
+
+   // highest bank number found in the chip blocks (valid after parse())
+   uint8_t getLastBank(void) {
+      return last_bank;
    }
 
    bool parse(void) {
@@ -102,6 +110,7 @@ private:
 
    // number of chip blocks (no list kept: heap is small)
    uint16_t chip_count = 0;
+   uint8_t last_bank = 0;
 
    // at least one chip is mapped to ROMH ($A000/$E000)
    bool has_romh = false;
@@ -156,6 +165,9 @@ private:
       } else if(type == 11 || type == 13 || type == 16 || type == 21) {
          // Westermann, Final Cartridge I, Warp Speed, Comal-80: 16K mode
          exrom = game = 0;
+      } else if(type == 85) {
+         // Magic Desk 16: always starts in 16K mode
+         exrom = game = 0;
       }
 
       // reserved bytes, the first one is the hardware subtype (CRT 1.1+)
@@ -209,6 +221,14 @@ private:
          if (type == 5 && startAddr == 0xA000)
             has_romh = true;      // Ocean: 16K mode
          if (!parse8KPackedChip(number, startAddr, blockLen, type == 19 ? 2 * EF_BANKS : EF_BANKS))
+            return false;
+         addChip(chipType, number, startAddr, blockLen);
+         return NEXT_CHIP;
+      }
+
+      // Magic Desk 16: 16K banks packed as 16K chunks (128 banks, 2 MB)
+      if (type == 85) {
+         if (!parse16KPackedChip((buf[2] << 8) | buf[3], startAddr, blockLen))
             return false;
          addChip(chipType, number, startAddr, blockLen);
          return NEXT_CHIP;
@@ -289,8 +309,9 @@ private:
    void addChip(uint16_t chipType, uint8_t number, uint16_t startAddr, uint16_t blockLen) {
 
       (void)chipType;
-      (void)number;
       (void)startAddr;
+      if (number > last_bank)
+         last_bank = number;
       chip_count++;
       size += blockLen;
    }
@@ -352,19 +373,42 @@ private:
       }
 
       for (uint32_t b = first; b < first + count; b++) {
-         if (!pack8KChunk(b))
+         if (!packChunk(b, EF_CHUNK_SIZE))
             return false;
       }
       return true;
    }
 
-   // read 8K into the next chunk, map it to bank (see parse8KPackedChip)
-   bool pack8KChunk(uint32_t bank) {
+   /*
+    * Magic Desk 16: up to 128 banks of 16K (2 MB), one 16K chip per bank.
+    * Packed like the 8K banks above, but the chunks are 16K: ROML is the
+    * first half, ROMH the second one.
+    *   crt_map[bank] -> chunk index (crt_buf + n * 16K), EF_CHUNK_NONE: erased
+    */
+   bool parse16KPackedChip(uint16_t number, uint16_t startAddr, uint16_t blockLen) {
 
-      const uint32_t len = 8*1024;
+      // the load address is $8000, VICE accepts $A000 too
+      if (blockLen != MD16_CHUNK_SIZE || number >= EF_MAP_SIZE || crt_map_size < EF_MAP_SIZE ||
+          (startAddr != 0x8000 && startAddr != 0xA000)) {
+         printf("E: chip not supported (bank %d, $%04X, %d bytes)\n", number, startAddr, blockLen);
+         return false;
+      }
 
-      // buffer full: only an erased bank can still be accepted
-      if ((uint32_t)(ef_chunks + 1) * EF_CHUNK_SIZE > crt_buf_size) {
+      if (!ef_init) {
+         memset(crt_map, EF_CHUNK_NONE, crt_map_size);
+         ef_chunks = 0;
+         ef_init = true;
+      }
+
+      return packChunk(number, MD16_CHUNK_SIZE);
+   }
+
+   // read a bank (len bytes, the chunk size) into the next chunk, map it to
+   // bank (see parse8KPackedChip, parse16KPackedChip)
+   bool packChunk(uint32_t bank, const uint32_t len) {
+
+      // buffer (or map) full: only an erased bank can still be accepted
+      if (ef_chunks >= EF_MAP_SIZE || (uint32_t)(ef_chunks + 1) * len > crt_buf_size) {
          uint8_t part[64];
          for (uint32_t ofs = 0; ofs < len; ofs += sizeof(part)) {
             if (!reader.read(part, sizeof(part)))
@@ -380,7 +424,7 @@ private:
          return true;
       }
 
-      uint8_t *dst = crt_buf + (uint32_t)ef_chunks * EF_CHUNK_SIZE;
+      uint8_t *dst = crt_buf + (uint32_t)ef_chunks * len;
       if (!reader.read(dst, len))
          return false;
 
@@ -396,7 +440,7 @@ private:
       // same data as a previous bank (crt_buf in SRAM only)
       if ((uintptr_t)crt_buf >= 0x20000000u) {
          for (uint8_t c = 0; c < ef_chunks; c++) {
-            if (memcmp(crt_buf + (uint32_t)c * EF_CHUNK_SIZE, dst, len) == 0) {
+            if (memcmp(crt_buf + (uint32_t)c * len, dst, len) == 0) {
                crt_map[bank] = c;
                return true;
             }
@@ -486,7 +530,8 @@ private:
    }
 
 public:
-   // number of 8K chunks used by an EasyFlash image (valid after parse())
+   // number of chunks used by a packed image: EasyFlash, 8K banks (8K
+   // chunks), Magic Desk 16 (16K chunks) (valid after parse())
    uint8_t getEasyFlashChunks(void) {
       return ef_chunks;
    }

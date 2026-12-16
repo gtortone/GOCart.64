@@ -12,7 +12,8 @@ and uses its C64 launcher.
 ## Features
 
 - Menu on the C64 screen to browse the SD card and start files
-- CRT cartridge images: 18 hardware types, including EasyFlash up to 1 MB
+- CRT cartridge images: 19 hardware types, including EasyFlash up to 1 MB
+  and Magic Desk 16 up to 2 MB
 - Raw ROM images (8K, 16K, Ultimax)
 - PRG and P00 programs
 - Disk and tape images: browse D64/D71/D81 and T64, load the programs
@@ -58,6 +59,7 @@ and uses its C64 launcher.
 | 43 | Prophet64 | |
 | 57 | RGCD, Hucky | |
 | 60 | GMod2 | up to 512K, PSRAM, EEPROM save file |
+| 85 | Magic Desk 16 (Magic Desk 2) | 16K banks, up to 2 MB, PSRAM |
 
 "PSRAM": images larger than the SRAM buffer (448K) are loaded into the PSRAM,
 if the board has one (see [PSRAM](#psram)).
@@ -118,12 +120,13 @@ disk and tape images are started with it: nothing to do.
 ## PSRAM
 
 Boards with the 8 MB QSPI PSRAM (APS6404L) can run cartridge images larger
-than the SRAM buffer (448K): EasyFlash and Magic Desk up to 1 MB, Ocean,
-C64 Game System and GMod2 up to 512K.
+than the SRAM buffer (448K): Magic Desk 16 up to 2 MB, EasyFlash and Magic
+Desk up to 1 MB, Ocean, C64 Game System and GMod2 up to 512K.
 
 - The image is loaded into the PSRAM and checked after the load.
 - The PSRAM is too slow to serve a bus cycle: the SRAM buffer becomes a cache
-  of 8K chunks (55 chunks). Bank 0 is always kept in the cache.
+  of 8K chunks (55 chunks), or 16K chunks for Magic Desk 16 (27 chunks). Bank
+  0 is always kept in the cache.
 - A bank register write that selects a chunk not in the cache stops the C64
   CPU with the DMA line while the chunk is copied (about 0.35-0.7 ms per 8K);
   the VIC-II keeps running.
@@ -286,7 +289,7 @@ write cartridge buffer, set LED.
 | Script | Description |
 |---|---|
 | `utils/mkcart_buscal.py` | Bus timing calibration CRT |
-| `utils/mkcart_banktest.py` | Bank test CRTs for Ocean, C64 Game System, Magic Desk, GMod2 (512K-1 MB, for the PSRAM) |
+| `utils/mkcart_banktest.py` | Bank test CRTs for Ocean, C64 Game System, Magic Desk, GMod2, Magic Desk 16 (512K-2 MB, for the PSRAM) |
 | `utils/mkcart_readtest.py`, `utils/mkcart_copytest.py` | EasyFlash ROM read test CRTs |
 | `utils/mkcart_streamtest.py` | EF3 USB transfer test CRT (with the VIC-II stealing the bus) |
 | `utils/mkprg_reutest.py` | REU test PRG (all the transfer types, with badlines and sprites) |
