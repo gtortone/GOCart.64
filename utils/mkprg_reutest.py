@@ -6,7 +6,7 @@
 # The tests are repeated forever with a different data pattern, with the
 # screen and 8 sprites on (the VIC-II stops the transfers all the time):
 #
-#   REGISTERS    read back of the address, length and control registers
+#   REGISTERS    read back of the address, length and control registers, INC
 #   SIZE         64K banks found
 #   STASH        4K blocks over the whole REU, each one verified by the REU
 #   FETCH        every block copied back; the last one compared by the 6510
@@ -43,7 +43,7 @@ OPS = {
     'adc': {'#': 0x69, 'z': 0x65}, 'sbc': {'#': 0xE9, 'z': 0xE5, 'a': 0xED, 'ay': 0xF9},
     'eor': {'#': 0x49, 'z': 0x45, 'a': 0x4D, 'ax': 0x5D, 'iy': 0x51}, 'and': {'#': 0x29, 'a': 0x2D},
     'ora': {'#': 0x09, 'z': 0x05}, 'cmp': {'#': 0xC9, 'z': 0xC5, 'a': 0xCD, 'ax': 0xDD, 'iy': 0xD1},
-    'cpx': {'#': 0xE0, 'z': 0xE4}, 'cpy': {'#': 0xC0},
+    'cpx': {'#': 0xE0, 'z': 0xE4, 'a': 0xEC}, 'cpy': {'#': 0xC0},
     'inc': {'z': 0xE6, 'a': 0xEE, 'ax': 0xFE}, 'dec': {'z': 0xC6, 'a': 0xCE},
     'jmp': {'a': 0x4C}, 'jsr': {'a': 0x20},
 }
@@ -279,6 +279,14 @@ def build():
     a('ldx', '#', 8)
     a.L('r2'); a('lda', 'ax', REU + 2); a('cmp', 'ax', 'regr'); a('beq', 'r3'); a('jsr', 'a', 'bad')
     a.L('r3'); a('dex'); a('bpl', 'r2')
+    # INC: two writes in consecutive cycles, the old value and the new one
+    a('ldx', '#', 0)
+    a.L('r4')
+    for r in (2, 4, 5, 7):
+        a('txa'); a('sta', 'a', REU + r); a('inc', 'a', REU + r)
+        a('inx'); a('cpx', 'a', REU + r); a('beq', 'r5%d' % r); a('jsr', 'a', 'bad')
+        a.L('r5%d' % r)
+    a('cpx', '#', 0); a('bne', 'r4')
     a('rts')
 
     # -------------------------------------------------------------- 1: size
