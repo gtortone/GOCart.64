@@ -9,9 +9,23 @@ void c64_hold_reset(void);
 void c64_release_reset(void);
 void c64_reset(void);
 
+/*
+ * EXROM and GAME are changed with a single SIO write, at the same time: with
+ * a skew between them a 16K <-> off switch passes through Ultimax for a
+ * moment ($1000-$7FFF and $A000-$CFFF unmapped: an opcode fetched there in
+ * that moment is garbage). The output drivers invert (GPIO high -> line low).
+ * Both pins are in the high GPIO bank (32-47): the toggle register flips only
+ * the bits that differ, the other pins of the bank are not touched.
+ */
+static_assert(GC_EXROM_PIN >= 32 && GC_GAME_PIN >= 32,
+              "c64_set_exrom_game: EXROM and GAME must be in the high GPIO bank");
+
+#define EXROM_GAME_HI_MASK   ((1u << (GC_EXROM_PIN - 32)) | (1u << (GC_GAME_PIN - 32)))
+
 inline void c64_set_exrom_game(bool exrom, bool game) {
-   gpio_put(EXROM, !exrom);
-   gpio_put(GAME, !game);
+   uint32_t value = (exrom ? 0u : 1u << (GC_EXROM_PIN - 32)) |
+                    (game ? 0u : 1u << (GC_GAME_PIN - 32));
+   sio_hw->gpio_hi_togl = (sio_hw->gpio_hi_out ^ value) & EXROM_GAME_HI_MASK;
 }
 
 // DMA line (open drain, see board_setup): the 6510 stops at its next read
