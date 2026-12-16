@@ -18,6 +18,7 @@
 #include "cartridge_int.h"
 #include "ef_cache.h"
 #include "bus_diag.h"
+#include "reu.h"
 #include <string.h>
 #include <stdlib.h>     // strtoul
 
@@ -142,6 +143,7 @@ static void cart_stop(void) {
    ef_save_stop();
 
    multicore_reset_core1();
+   reu_stop();
    c64_dma_bus_restore();  // core1 may have been stopped during a DMA pause
    c64_dma_release();
 
@@ -2344,6 +2346,172 @@ CART_FUNC void __time_critical_func(run_cart_ef3)(void) {
 
 //
 
+/*
+ * REU (see reu.h), $DF00-$DFFF
+ *
+ * A program is loaded in EF3 USB mode (Ef3Cart), whose loader also uses
+ * $DF00-$DFFF: the REU replaces it when the loader has finished. The launcher
+ * turns the cartridge off ($DE02 = EASYFLASH_KILL) twice: before BASIC is
+ * started, then from $DFxx, followed by the jump to the program (see
+ * launcher/ef3usb_loader.s). The REU is on from the first cycle after it with
+ * an address outside $DFxx.
+ */
+struct ReuCart {
+
+   static constexpr uint32_t COMMIT_SEL = IO1_MASK | IO2_MASK;
+
+   enum : uint32_t { LOADING, LEAVING, ACTIVE };
+
+   Ef3Cart ef3;
+   uint32_t state;
+   uint32_t kills;         // $DE02 writes that turned the cartridge off
+   uint32_t ba_low;        // consecutive cycles with BA low, up to the last one
+   bool vector;            // last cycle: read of $FFFC
+   uint32_t driven;        // register on the data bus, NONE
+   bool stale;             // reu_prefetch() to be called
+
+   static constexpr uint32_t NONE = 0xFF;
+
+   CART_METHOD bool cpu_read(uint32_t control, uint8_t &data) {
+
+      if (state != ACTIVE)
+         return ef3.cpu_read(control, data);
+
+      if (!(control & IO2_MASK)) {
+         // the data pins belong to the PIO (see reu.h): the outputs of the
+         // SIO, set by the bus loop, have no effect
+         uint32_t reg = bus_addr(control) & REU_REG_MASK;
+         data = reu.regs[reg];
+         if (reg != driven) {
+            reu_drive(data);
+            driven = reg;
+         }
+         return true;
+      }
+      return false;
+   }
+
+   // every sample that is not a register read, writes to RAM included: IO2
+   // glitches with R/W still high at the start of a cycle (GAL PLA), the bus
+   // must not be driven until its end
+   CART_METHOD void undrive(void) { release(); }
+
+   CART_METHOD void release(void) {
+      if (driven != NONE) {
+         reu_undrive();
+         driven = NONE;
+      }
+   }
+
+   CART_METHOD void commit(uint32_t control) {
+
+      // transfer started now: first of all, there is little time (see reu_go)
+      if (state == ACTIVE && !(control & (RW_MASK | IO2_MASK)) &&
+          (bus_addr(control) & REU_REG_MASK) == 1) {
+         uint8_t cmd = bus_data(control);
+         if ((cmd & (REU_CMD_EXECUTE | REU_CMD_NO_FF00)) == (REU_CMD_EXECUTE | REU_CMD_NO_FF00)) {
+            go(cmd, (control & BA_MASK) ? 0 : ba_low + 1);   // cycle() not called yet
+            return;
+         }
+      }
+
+      if (state != ACTIVE) {
+         ef3.commit(control);
+         if (!(control & (RW_MASK | IO1_MASK)) && (bus_addr(control) & 0xFF) == 0x02 &&
+             ef_mode_table[bus_data(control) & 0x07] == EF_MODE_OFF && ++kills == 2)
+            state = LEAVING;
+         return;
+      }
+
+      release();
+
+      if (control & IO2_MASK)
+         return;
+
+      uint32_t reg = bus_addr(control) & REU_REG_MASK;
+      if (control & RW_MASK)
+         reu_read_done(reu, reg);
+      else if (!reu_write(reu, reg, bus_data(control)) && reg >= 4 && reg <= 6)
+         stale = true;        // not now: INC $DF05 writes in the next cycle too
+      c64_irq_set(reu_irq_pending(reu));
+   }
+
+   CART_METHOD void go(uint8_t cmd, uint32_t ba_cycles) {
+      if (stale)
+         reu_prefetch(reu);
+      reu_go(cmd, ba_cycles);
+      c64_irq_set(reu_irq_pending(reu));
+      stale = true;
+   }
+
+   CART_METHOD void cycle(uint32_t control) {
+
+      // end of a register read (also if not committed: BA low)
+      release();
+
+      ba_low = (control & BA_MASK) ? 0 : ba_low + 1;
+
+      if (state == ACTIVE) {
+         // transfer started by a write to $FF00
+         if (reu.armed && !(control & RW_MASK) && bus_addr(control) == 0xFF00) {
+            go(reu.regs[1], ba_low);
+         }
+         // the RESET line is not an input: a reset is seen from the read of
+         // its vector. Without it, a pending IRQ would hang the KERNAL
+         if ((control & RW_MASK) && (control & BA_MASK)) {
+            // a read: an instruction that writes to a REU register, or to
+            // $FF00, ends 3 cycles later at least. A PSRAM access may go on in
+            // the next cycle for a while: a write could be lost
+            if (stale) {
+               reu_prefetch(reu);
+               stale = false;
+            }
+            uint32_t addr = bus_addr(control);
+            if (vector && addr == 0xFFFD) {
+               reu_reset_regs(reu);
+               stale = true;
+               c64_irq_set(false);
+            }
+            vector = (addr == 0xFFFC);
+         }
+      } else if (state == LEAVING) {
+         // 6510 read (BA high: not a VIC-II fetch) outside the loader
+         if ((control & RW_MASK) && (control & BA_MASK) && (bus_addr(control) >> 8) != 0xDF) {
+            state = ACTIVE;
+            reu_pins_to_pio();
+         }
+      }
+   }
+
+   CART_METHOD void early_commit(uint32_t control) {
+      if (state != ACTIVE)
+         ef3.early_commit(control);
+   }
+
+   CART_METHOD bool vic_enabled(void) { return ef3.vic_enabled(); }
+
+   CART_METHOD uint8_t vic_read(uint32_t addr) { return ef3.vic_read(addr); }
+};
+
+CART_FUNC void __time_critical_func(run_cart_reu)(void) {
+
+   core1_args_t *p = (core1_args_t*) multicore_fifo_pop_blocking();
+
+   // launcher in Ultimax mode, or no cartridge (BASIC)
+   ReuCart cart = { { p->crt_buf, p->ultimax, p->rom_mask },
+                    p->ultimax ? ReuCart::LOADING : ReuCart::ACTIVE, 0, 0, false, ReuCart::NONE, true };
+
+   if (cart.state == ReuCart::ACTIVE)
+      reu_pins_to_pio();
+
+   c64_reset();
+   /* uint32_t irqstatus = */ save_and_disable_interrupts();
+
+   c64_bus_loop(cart);
+}
+
+//
+
 // core0 side of the EF3 USB protocol
 
 #define EF3_TIMEOUT_US   (5 * 1000 * 1000)
@@ -2398,8 +2566,9 @@ static bool ef3_receive_data(void *buffer, size_t size) {
 /*
  * Load and run a PRG file (2 byte load address + data) through the launcher
  * in EF3 USB mode. The C64 is reset. Returns false if the transfer failed.
+ * with_reu: the REU is on when the program starts (see ReuCart).
  */
-bool run_prg(const uint8_t *prg, uint32_t size, const char *name) {
+bool run_prg(const uint8_t *prg, uint32_t size, const char *name, bool with_reu) {
 
    // static: core1 reads it after this function has returned
    static core1_args_t args;
@@ -2415,6 +2584,16 @@ bool run_prg(const uint8_t *prg, uint32_t size, const char *name) {
    // launcher ROM copy (crt_buf is not cleared: prg may be inside it)
    memcpy(crt_buf, CRT_LAUNCHER, CRT_LAUNCHER_SIZE);
 
+   if (with_reu) {
+      // without PSRAM the REU memory is the end of crt_buf, PRG_BUF included:
+      // move the program below it
+      uint8_t *dst = CRT_BANK(4);
+      static_assert(8 * 16 * 1024 + REU_SRAM_SIZE <= CRT_BUFFER_SIZE, "PRG inside the REU memory");
+      memmove(dst, prg, size);
+      prg = dst;
+      reu_start();
+   }
+
    // "LOADING <name>" printed by the loader at BASIC start-up ($DF80)
    memset(ef3_ram, 0, sizeof(ef3_ram));
    char *dest = convert_to_screen_code((char *)ef3_ram + LOADING_OFFSET, "LOADING ");
@@ -2424,7 +2603,7 @@ bool run_prg(const uint8_t *prg, uint32_t size, const char *name) {
    dest = convert_to_screen_code(dest, text);
    *dest = 0;
 
-   printf("\nprg: %s (%lu bytes)\n", name, (unsigned long)size);
+   printf("\nprg: %s (%lu bytes)%s\n", name, (unsigned long)size, with_reu ? ", REU" : "");
 
    // exit from launcher
    launcher_disable();
@@ -2432,7 +2611,9 @@ bool run_prg(const uint8_t *prg, uint32_t size, const char *name) {
    c64_set_exrom_game(1, 0);     // Ultimax
    args = {};
    args.crt_buf = crt_buf;
-   multicore_launch_core1(run_cart_ef3);
+   args.ultimax = true;
+   args.rom_mask = ROM_MASK_ULTIMAX;
+   multicore_launch_core1(with_reu ? run_cart_reu : run_cart_ef3);
    multicore_fifo_push_blocking((uint32_t)&args);
 
    // command: "EFSTART:PRG", expected reply: "LOAD"
@@ -2463,6 +2644,26 @@ bool run_prg(const uint8_t *prg, uint32_t size, const char *name) {
 
    printf("done\n");
    return tx_size == size;
+}
+
+// BASIC with the REU (no cartridge)
+void run_basic_reu(void) {
+
+   // static: core1 reads it after this function has returned
+   static core1_args_t args;
+
+   c64_clean_before_start();
+   cart_stop();
+
+   printf("\nBASIC, REU\n");
+   reu_start();
+   launcher_disable();
+
+   c64_set_exrom_game(1, 1);     // no cartridge
+   args = {};
+   args.crt_buf = crt_buf;
+   multicore_launch_core1(run_cart_reu);
+   multicore_fifo_push_blocking((uint32_t)&args);
 }
 
 //

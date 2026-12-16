@@ -19,7 +19,8 @@ top:
     wait 1 pin 0            ; PHI2 high
     jmp pin bahigh          ; BA high: free CPU cycle
     jmp x-- drive           ; BA low: drive the first cycles only
-    jmp top
+    set x, 0                ; X is decremented at 0 too: keep it at 0, or the
+    jmp top                 ; bus is driven again while the VIC-II uses it
 bahigh:
     set x, 2
 drive:

@@ -22,6 +22,7 @@
 #include <cstdint>
 
 #include "menu_sd.h"
+#include "menu_options.h"
 #include "menu.h"
 #include "filesystem.h"
 #include "file_types.h"
@@ -498,7 +499,7 @@ uint8_t sd_handle_load(SD_STATE *state, const char *file_name, uint8_t file_type
 
          // the launcher is restarted in EF3 mode: from here on the menu
          // protocol is no longer available, a failed transfer is only logged
-         if (run_prg(PRG_BUF, size, name))
+         if (run_prg(PRG_BUF, size, name, flags & SELECT_FLAG_REU))
             config_save();      // start from here at the next power on
          return CMD_WAIT_SYNC;
       }
@@ -747,10 +748,8 @@ uint8_t sd_handle_select(SD_STATE *state, uint8_t flags, uint8_t element) {
    uint8_t file_type = get_file_type(&file_info);
    strcpy(cfg_file.file, file_info.fname);
 
-   /*
-   if (flags & SELECT_FLAG_OPTIONS)
+   if ((flags & SELECT_FLAG_OPTIONS) && (file_type == FILE_PRG || file_type == FILE_P00))
       return handle_file_options(file_info.fname, file_type, element);
-   */
 
    if (file_type == FILE_DIR) {
       //if (!(flags & SELECT_FLAG_MOUNT))

@@ -29,7 +29,8 @@
 
 extern const MENU *menu;
 
-OPTIONS_ELEMENT *elements = (OPTIONS_ELEMENT *)(scratch_buf + (sizeof(scratch_buf)/2));
+// second half of the buffer: the first one is used to send the title
+OPTIONS_ELEMENT *elements = (OPTIONS_ELEMENT *)(scratch_buf + 8*1024);
 
 uint8_t options_dir(OPTIONS_STATE *state) {
 
@@ -69,7 +70,7 @@ uint8_t options_prev_next_page(OPTIONS_STATE *state) {
 
 uint8_t options_select(OPTIONS_STATE *state, uint8_t flags, uint8_t element_no) {
 
-   //flags &= ~(SELECT_FLAG_OPTIONS); // No options in options menu
+   flags &= ~(SELECT_FLAG_OPTIONS); // No options in options menu
 
    if (element_no < state->no_of_elements) {
       OPTIONS_ELEMENT *element = elements + element_no;

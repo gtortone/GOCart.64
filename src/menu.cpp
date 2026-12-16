@@ -24,6 +24,7 @@
 #include "file_types.h"
 #include "shell.h"
 #include "cartridge.h"
+#include "reu.h"
 
 //
 const MENU *menu;
@@ -183,6 +184,20 @@ uint8_t handle_unsupported(const char *file_name) {
     return handle_unsupported_ex("Unsupported", "File is not supported or invalid", file_name);
 }
 
+// options of a program (SHIFT+RETURN)
+uint8_t handle_file_options(const char *file_name, uint8_t file_type, uint8_t element_no) {
+
+   (void)file_type;     // programs only, for now
+
+   OPTIONS_STATE *options = build_options("File Options", file_name);
+   options_add_select(options, "Run", SELECT_FLAG_ACCEPT, element_no);
+   options_add_select(options, reu_size() >= 1024 * 1024 ? "Run with REU support (1 MB)" :
+                      "Run with REU support (256K)", SELECT_FLAG_ACCEPT | SELECT_FLAG_REU, element_no);
+   options_add_dir(options, "Cancel");
+
+   return handle_options();
+}
+
 /*
 uint8_t handle_unsupported_warning(const char *message, const char *file_name, uint8_t element_no) {
 
@@ -200,80 +215,6 @@ uint8_t handle_unsaved_crt(const char *file_name, void (*handle_save)(uint8_t)) 
    options_add_text_block(options, file_name);
    options_add_callback(options, handle_save, "Overwrite file", SELECT_FLAG_OVERWRITE);
    options_add_callback(options, handle_save, "New file", 0);
-   options_add_dir(options, "Cancel");
-
-   return handle_options();
-}
-
-uint8_t handle_file_options(const char *file_name, uint8_t file_type, uint8_t element_no) {
-
-   const char *title = "File Options";
-   const char *select_text;
-   const char *vic_text = NULL;
-   const char *mount_text = NULL;
-   bool delete_option = true;
-
-   switch (file_type) {
-
-      case FILE_DIR:
-         mount_text = "Mount";
-         // fall through
-      case FILE_DIR_UP:
-         title = "Directory Options";
-         select_text = "Open";
-         delete_option = false;
-         break;
-
-      case FILE_CRT:
-         vic_text = "Run (VIC-II/C128 mode)";
-         // fall through
-      case FILE_ROM:
-         select_text = "Run";
-         break;
-
-      case FILE_P00:
-         select_text = "Load";
-         break;
-
-      case FILE_D64:
-         select_text = "Open";
-         mount_text = "Mount";
-         break;
-
-      case FILE_D64_STAR:
-         delete_option = false;
-         // fall through
-      case FILE_D64_PRG:
-      case FILE_PRG:
-         select_text = "Mount and load";
-         mount_text = "Load"; // No mount
-         break;
-
-      case FILE_T64_PRG:
-         delete_option = false;
-         // fall through
-      case FILE_T64:
-      case FILE_TXT:
-         select_text = "Open";
-         break;
-
-      default:
-         select_text = "Select";
-         break;
-   }
-
-   OPTIONS_STATE *options = build_options(title, file_name);
-   options_add_select(options, select_text, SELECT_FLAG_ACCEPT, element_no);
-
-   if (vic_text)
-      options_add_select(options, vic_text, SELECT_FLAG_VIC, element_no);
-
-   if (mount_text)
-      options_add_select(options, mount_text, SELECT_FLAG_MOUNT, element_no);
-
-   if (delete_option)
-      options_add_select(options, "Delete", SELECT_FLAG_DELETE, element_no);
-
    options_add_dir(options, "Cancel");
 
    return handle_options();

@@ -10,6 +10,7 @@
 
 #include "board.h"
 #include "c64_interface.h"
+#include "reu.h"
 #include "debug.h"
 
 void board_setup(void) {
@@ -94,7 +95,15 @@ void board_setup(void) {
    gpio_disable_pulls(DMA);
    gpio_put(DMA, 0);
    gpio_set_dir(DMA, GPIO_IN);
+
+   // IRQ: connected directly too, open drain (c64_irq_set)
+   gpio_init(IRQ);
+   gpio_disable_pulls(IRQ);
+   gpio_put(IRQ, 0);
+   gpio_set_dir(IRQ, GPIO_IN);
+
    c64_dma_bus_init();
+   reu_init();
 
    gpio_init(DOTCLK);
    gpio_disable_pulls(DOTCLK);

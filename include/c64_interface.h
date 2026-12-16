@@ -39,6 +39,11 @@ inline void c64_dma_release(void) {
    gpio_set_dir(DMA, GPIO_IN);
 }
 
+// IRQ line (open drain like DMA, see board_setup)
+inline void c64_irq_set(bool assert) {
+   gpio_set_dir(IRQ, assert);       // output value is 0
+}
+
 /*
  * Bus driver during DMA (dma_bus.pio): A0-A15 and R/W are driven in the PHI2
  * high phases while the 6510 is stopped (a floating bus corrupts the DRAM).
@@ -49,6 +54,14 @@ inline void c64_dma_release(void) {
 #define DMA_BUS_SM        0
 #define DMA_BUS_PINS      17          // A0-A15, R/W
 static_assert(GC_RW_PIN == GC_ADDR0_PIN + 16, "dma_bus.pio: R/W must follow A15");
+
+/*
+ * "mov pindirs, null" and "mov pindirs, ~null", for the INSTR registers.
+ * Not pio_encode_mov(pio_pindirs, ...): pio_pindirs is the code used by SET
+ * and OUT, in a MOV it means EXEC
+ */
+#define PIO_MOV_PINDIRS_NULL       0xA063u
+#define PIO_MOV_PINDIRS_NOT_NULL   0xA06Bu
 
 extern uint dma_bus_offset;
 
@@ -71,7 +84,7 @@ inline void c64_dma_bus_start(void) {
 
 inline void c64_dma_bus_stop(void) {
    hw_clear_bits(&DMA_BUS_PIO->ctrl, 1u << (PIO_CTRL_SM_ENABLE_LSB + DMA_BUS_SM));
-   DMA_BUS_PIO->sm[DMA_BUS_SM].instr = pio_encode_mov(pio_pindirs, pio_null);
+   DMA_BUS_PIO->sm[DMA_BUS_SM].instr = PIO_MOV_PINDIRS_NULL;
 }
 
 // pins back to the SIO (not in a DMA pause: slow)

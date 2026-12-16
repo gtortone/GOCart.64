@@ -14,6 +14,7 @@
 #include "menu.h"
 #include "shell_test.h"
 #include "psram.h"
+#include "reu.h"
 #include "c64_bus.h"
 #include "config.h"
 #include "FileReader.h"
@@ -209,6 +210,9 @@ void poll_shell(void) {
          } else if (strcmp(token, "psram") == 0) {
             // PSRAM info, memory test: psram [test [kb]]
             psram_shell(strtok(NULL, ""));
+         } else if (strcmp(token, "reu") == 0) {
+            // REU state, BASIC with the REU: reu [basic | sample <ns>]
+            reu_shell(strtok(NULL, ""));
          } else if (strcmp(token, "cputrace") == 0) {
             // EasyFlash CPU trace (EF_DEBUG_CPU_TRACE in bus_diag.h)
             cpu_trace_shell(strtok(NULL, ""));

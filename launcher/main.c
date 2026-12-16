@@ -903,12 +903,13 @@ static void help(void)
     textcolor(TEXTC);
     cputsxy(0, 5, "<CRSR> or Joy       Change selection");
     cputsxy(0, 6, "<RETURN> or Fire    Run/Change Dir");
-    cputsxy(0, 7, "<HOME>              Root Dir");
-    cputsxy(0, 8, "<DEL> or Fire left  Dir Up");
-    cputsxy(0, 9, "<A-Z> or Fire up    Search");
-    cputsxy(0, 10, "<F1> or Fire down   Help");
+    cputsxy(0, 7, "<SHIFT+RETURN>      Program options");
+    cputsxy(0, 8, "<HOME>              Root Dir");
+    cputsxy(0, 9, "<DEL> or Fire left  Dir Up");
+    cputsxy(0, 10, "<A-Z> or Fire up    Search");
+    cputsxy(0, 11, "<F1> or Fire down   Help");
 
-    cputsxy(0, 12, "Joystick in port 1 or 2");
+    cputsxy(0, 13, "Joystick in port 1 or 2");
 
     textcolor(BACKC);
     cputsxy(0, 15, "Based on Kung Fu Flash by Kim Jorgensen");

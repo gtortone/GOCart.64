@@ -1,0 +1,78 @@
+;
+; C64 bus master for the REU transfers (see reu.cpp)
+;
+; While the 6510 is stopped by the DMA line, one bus cycle per PHI2 high phase
+; is taken from the TX FIFO, 32 bits:
+;
+;   bits 0-15  = A0-A15
+;   bit  16    = R/W (1 = read)
+;   bits 17-21 = address of the code for the cycle (do_read or do_write)
+;   bits 23-30 = D0-D7 (write cycles)
+;
+; i.e. the GPIO layout of the board: bits 17-22 are the control inputs (ROML
+; to BA), whose pins are never given to the PIO. One word is pushed to the RX
+; FIFO at the end of every read (data in bits 0-7) and write cycle.
+;
+; FIFO empty, or VIC-II about to take the bus (BA low): idle cycle, that is a
+; read at $FFFF, because a floating address bus can corrupt the DRAM. With BA
+; low the VIC-II takes the bus 3 cycles later: only the first 2 cycles are
+; driven, then nothing until BA is high again.
+;
+; PHI2 is not sampled right after its edges and after the pins are driven: up
+; to 25 lines switch together and can put a spike on it. In a write cycle it
+; would look like the end of the cycle, ~50 ns after the PHI2 rising edge, and
+; the RAM would not be written.
+;
+; X = idle cycle: $1FFFF | do_idle << 17 (also the pin directions of A0-A15
+;     and R/W), never changed
+; Y = cycles still driven with BA low
+;
+; out pins = GPIO 0-30, in pins = D0, jmp pin = BA. The [31] delays of
+; do_read, do_hold and do_idle are replaced by reu.cpp (times in ns at any clock).
+;
+.program reu_bus
+.define PUBLIC PHI2 21
+.wrap_target
+top:
+    wait 0 gpio PHI2 [31]   ; then ignore PHI2 for a while, see above
+PUBLIC phi2_low:
+    wait 1 gpio PHI2
+    jmp pin ba_high
+    jmp y-- ba_low          ; Y is decremented at 0 too:
+    set y, 0                ; keep it at 0 until BA is high
+    jmp top
+ba_low:
+    mov osr, x              ; idle cycle
+    jmp drive
+ba_high:
+    set y, 2
+    pull noblock            ; FIFO empty: OSR = X, idle cycle
+drive:
+    mov pins, osr
+    mov pindirs, x          ; A0-A15 and R/W
+    out null, 17
+    out pc, 5
+PUBLIC do_write:
+    mov pindirs, ~null      ; D0-D7 too
+PUBLIC do_hold:
+    nop [31]                ; not looking at PHI2 yet, see below
+    nop [31]
+    nop [31]
+    wait 0 gpio PHI2        ; I/O chips latch the data on this edge
+    jmp release
+PUBLIC do_idle:
+    nop [31]
+    nop [31]
+    nop [31]
+    mov pindirs, null
+    jmp top
+PUBLIC do_read:
+    nop [31]
+    nop [31]
+    nop [31]
+    nop [31]
+    in pins, 8
+release:
+    mov pindirs, null       ; before the push: it waits if the FIFO is full
+    push block
+.wrap

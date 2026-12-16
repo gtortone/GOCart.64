@@ -61,6 +61,8 @@ typedef enum
     SELECT_FLAG_VIC         = 0x04,
     SELECT_FLAG_OVERWRITE   = 0x08,
     SELECT_FLAG_DELETE      = 0x10,
+    SELECT_FLAG_REU         = 0x20,
+    SELECT_FLAG_OPTIONS     = 0x40,     // from the launcher (SHIFT+RETURN)
     // See SELECT_FLAGS
 } SELECT_FLAGS_EXTRA;
 

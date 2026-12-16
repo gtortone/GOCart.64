@@ -29,6 +29,7 @@
 #include "menu_d64.h"
 #include "menu_image.h"
 #include "menu_sd.h"
+#include "menu_options.h"
 #include "file_types.h"
 #include "cartridge.h"
 #include "config.h"
@@ -161,8 +162,6 @@ static bool d64_is_prg(D64_ENTRY *entry) {
 
 static uint8_t d64_select(D64_STATE *state, uint8_t flags, uint8_t element_no) {
 
-   (void)flags;   // file options are not supported for disk entries
-
    uint16_t element = element_no + state->page * MAX_ELEMENTS_PAGE;
    cfg_file.img.element = element;
 
@@ -202,6 +201,9 @@ static uint8_t d64_select(D64_STATE *state, uint8_t flags, uint8_t element_no) {
    if (!d64_is_prg(&state->image.entry))
       return handle_unsupported_ex("Unsupported", "Only PRG files can be loaded", name);
 
+   if (flags & SELECT_FLAG_OPTIONS)
+      return handle_file_options(name, FILE_D64_PRG, element_no);
+
    size_t size = d64_read_prg(&state->image, PRG_BUF, PRG_BUF_SIZE);
    d64_close(&state->image);
 
@@ -210,7 +212,7 @@ static uint8_t d64_select(D64_STATE *state, uint8_t flags, uint8_t element_no) {
 
    // the launcher is restarted in EF3 mode: from here on the menu protocol
    // is no longer available, a failed transfer is only logged
-   if (run_prg(PRG_BUF, size, name))
+   if (run_prg(PRG_BUF, size, name, flags & SELECT_FLAG_REU))
       config_save();      // start from this directory at the next power on
    return CMD_WAIT_SYNC;
 }

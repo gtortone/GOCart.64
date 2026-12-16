@@ -64,6 +64,16 @@
  *       carry a value that is not valid yet: it is overwritten by the next
  *       ones. commit() is still called at the end of the cycle.
  *
+ *   void undrive(void)   (optional)
+ *       called at every sample of the CPU phase that does not drive the bus
+ *       (write cycle, or cpu_read() returned false), for a cartridge that
+ *       drives the data bus on its own and not with cpu_read()
+ *
+ *   void cycle(uint32_t control)   (optional)
+ *       called once per cycle on the PHI2 falling edge, after commit(), with
+ *       the last CPU-phase sample of every cycle, selected or not (e.g. to
+ *       see the writes to RAM). cpu_trace() has the same argument
+ *
  *   void cpu_trace(uint32_t control)   (optional, debug)
  *       called once per cycle on the PHI2 falling edge, after commit(), with
  *       the last CPU-phase sample of every cycle (selected or not): address,
@@ -187,6 +197,18 @@ struct bus_has_cpu_trace : std::false_type {};
 template <typename T>
 struct bus_has_cpu_trace<T, std::void_t<decltype(&T::cpu_trace)>> : std::true_type {};
 
+// detect the optional undrive() method
+template <typename T, typename = void>
+struct bus_has_undrive : std::false_type {};
+template <typename T>
+struct bus_has_undrive<T, std::void_t<decltype(&T::undrive)>> : std::true_type {};
+
+// detect the optional cycle() method
+template <typename T, typename = void>
+struct bus_has_cycle : std::false_type {};
+template <typename T>
+struct bus_has_cycle<T, std::void_t<decltype(&T::cycle)>> : std::true_type {};
+
 template <typename Cart>
 BUS_INLINE void c64_bus_loop(Cart &cart) {
 
@@ -194,7 +216,7 @@ BUS_INLINE void c64_bus_loop(Cart &cart) {
    uint32_t sel_control = 0;
    bool sel_pending;
 
-   // last sample with PHI2 high (cpu_trace)
+   // last sample with PHI2 high (cycle, cpu_trace)
    uint32_t cpu_last = 0;
 
    // consecutive samples with a COMMIT_SEL line asserted
@@ -232,7 +254,7 @@ BUS_INLINE void c64_bus_loop(Cart &cart) {
          if (!(control & PHI2_MASK))
             break;
 
-         if constexpr (bus_has_cpu_trace<Cart>::value)
+         if constexpr (bus_has_cycle<Cart>::value || bus_has_cpu_trace<Cart>::value)
             cpu_last = (control & ~(1u << 31)) | drove;
 
          if ((control & Cart::COMMIT_SEL) != Cart::COMMIT_SEL) {
@@ -258,6 +280,8 @@ BUS_INLINE void c64_bus_loop(Cart &cart) {
                drove = 1u << 31;
          } else {
             SET_DATA_MODE_IN
+            if constexpr (bus_has_undrive<Cart>::value)
+               cart.undrive();
          }
       }
 
@@ -271,6 +295,9 @@ BUS_INLINE void c64_bus_loop(Cart &cart) {
          if (!C64_BUS_BA_READ_FILTER || !(sel_control & RW_MASK) || (sel_control & BA_MASK))
             cart.commit(sel_control);
       }
+
+      if constexpr (bus_has_cycle<Cart>::value)
+         cart.cycle(cpu_last);
 
       if constexpr (bus_has_cpu_trace<Cart>::value)
          cart.cpu_trace(cpu_last);

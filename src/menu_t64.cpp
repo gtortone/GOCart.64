@@ -26,6 +26,7 @@
 #include "menu_t64.h"
 #include "menu_image.h"
 #include "menu_sd.h"
+#include "menu_options.h"
 #include "file_types.h"
 #include "cartridge.h"
 #include "config.h"
@@ -161,8 +162,6 @@ static uint8_t t64_prev_page(T64_STATE *state) {
 
 static uint8_t t64_select(T64_STATE *state, uint8_t flags, uint8_t element_no) {
 
-   (void)flags;   // file options are not supported for T64 entries
-
    uint16_t element = element_no + state->page * MAX_ELEMENTS_PAGE;
    cfg_file.img.element = element;
 
@@ -199,6 +198,9 @@ static uint8_t t64_select(T64_STATE *state, uint8_t flags, uint8_t element_no) {
    char name[17];
    image_copy_name(name, state->image.entry.filename);
 
+   if (flags & SELECT_FLAG_OPTIONS)
+      return handle_file_options(name, FILE_T64_PRG, element_no);
+
    size_t size = t64_read_prg(&state->image, PRG_BUF, PRG_BUF_SIZE);
    t64_close(&state->image);
 
@@ -207,7 +209,7 @@ static uint8_t t64_select(T64_STATE *state, uint8_t flags, uint8_t element_no) {
 
    // the launcher is restarted in EF3 mode: from here on the menu protocol
    // is no longer available, a failed transfer is only logged
-   if (run_prg(PRG_BUF, size, name))
+   if (run_prg(PRG_BUF, size, name, flags & SELECT_FLAG_REU))
       config_save();      // start from this directory at the next power on
    return CMD_WAIT_SYNC;
 }
