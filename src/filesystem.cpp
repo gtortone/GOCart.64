@@ -21,6 +21,9 @@
 #include <ff.h>
 #include <cstddef>
 
+#include "hw_config.h"      // sd_get_by_num
+#include "diskio.h"         // STA_NOINIT
+
 static FATFS fs;
 
 bool filesystem_mount(void) {
@@ -33,6 +36,20 @@ bool filesystem_unmount(void) {
    FRESULT res = f_unmount("");
 
    return res == FR_OK;
+}
+
+// mount again, the card may have been changed
+bool filesystem_remount(void) {
+
+   filesystem_unmount();
+
+   // the driver initializes the card again only with this flag. Not its
+   // deinit(): it releases the chip select pin, init() does not set it again
+   sd_card_t *sd_card = sd_get_by_num(0);
+   if (sd_card)
+      sd_card->state.m_Status |= STA_NOINIT;
+
+   return filesystem_mount();
 }
 
 size_t filesystem_getfree(void) {

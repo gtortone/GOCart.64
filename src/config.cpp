@@ -73,6 +73,8 @@ bool config_load(void) {
             printf("config: bad bus_hold value\n");
       } else if (strncmp(line, "reu=", 4) == 0) {
          reu_enabled = line + 4 >= end || line[4] != '0';
+      } else if (strncmp(line, "clean=", 6) == 0) {
+         c64_clean_enable(line + 6 >= end || line[6] != '0');
       }
 
       // next line
@@ -86,10 +88,10 @@ bool config_load(void) {
       cfg_file.file[0] = 0;
    }
 
-   printf("config: path '%s', file '%s', bus edge %lu, hold %lu cycles, REU %s\n",
+   printf("config: path '%s', file '%s', bus edge %lu, hold %lu cycles, REU %s, clean start %s\n",
           cfg_file.path, cfg_file.file,
           (unsigned long)c64_bus_edge_cycles, (unsigned long)c64_bus_hold_cycles,
-          reu_enabled ? "on" : "off");
+          reu_enabled ? "on" : "off", c64_clean_is_enabled() ? "on" : "off");
    return path_ok;
 }
 
@@ -122,6 +124,8 @@ bool config_save(void) {
    }
    if (ok && !reu_enabled)
       ok = config_write_str(&file, "reu=0\n");
+   if (ok && !c64_clean_is_enabled())
+      ok = config_write_str(&file, "clean=0\n");
 
    ok = file_close(&file) && ok;
 

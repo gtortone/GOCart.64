@@ -3,6 +3,7 @@
 
 bool filesystem_mount(void);
 bool filesystem_unmount(void);
+bool filesystem_remount(void);      // the card may have been changed
 size_t filesystem_getfree(void);
 bool filesystem_getlabel(char *label);
 

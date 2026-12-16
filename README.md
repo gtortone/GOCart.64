@@ -27,6 +27,24 @@ and uses its C64 launcher.
 - Debug shell (USB and UART) with diagnostic tools
 - I2C slave interface for an external controller
 
+## Menu keys
+
+| Key | Action |
+|---|---|
+| CRSR keys, joystick | Change the selection |
+| RETURN, fire | Start the file, open the directory or the image |
+| SHIFT+RETURN | Program options (PRG, P00) |
+| HOME | Root directory |
+| DEL, fire + left | Parent directory |
+| A-Z, fire + up | Search |
+| F1, fire + down | Help |
+| F5, fire + right | Settings: REU for the programs, clean start |
+| F7 | BASIC with the REU |
+| F8 | BASIC, no cartridge and no REU |
+| RUN/STOP | Read the SD card again (e.g. after changing it) |
+
+The settings are saved in the configuration file as soon as they are changed.
+
 ## Supported files
 
 | Extension | Type | Action |
@@ -95,8 +113,8 @@ disk and tape images are started with it: nothing to do.
 
 - To start a program without the REU, select it with SHIFT+RETURN, then "Run
   without REU".
-- To have it always off: `reu=0` in the configuration file, or `reu off` in the
-  debug shell. The options menu has then "Run with REU support".
+- To have it always off: F5 (Settings), `reu=0` in the configuration file, or
+  `reu off` in the debug shell. The options menu has then "Run with REU support".
 - While the REU is on, the EF3 USB registers are not available to the program.
 - The REU memory is in the PSRAM or, without it, in the SRAM of the RP2350. The
   REU is not available with cartridge images (they use the same memory, and
@@ -170,6 +188,7 @@ The values can also be set from the debug shell (`bus edge <n> hold <n> save`).
 | `bus_edge=` | Edge delay in cycles (only if not the default) |
 | `bus_hold=` | Hold time in cycles (only if not the default) |
 | `reu=0` | Programs started without the REU |
+| `clean=0` | C64 not cleared before every launch |
 
 ## Hardware
 

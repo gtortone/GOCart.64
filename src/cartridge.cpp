@@ -2725,6 +2725,17 @@ bool run_prg(const uint8_t *prg, uint32_t size, const char *name, bool with_reu)
    return tx_size == size;
 }
 
+// BASIC without cartridge and REU: the bus is not driven, core1 is stopped
+void run_basic(void) {
+
+   c64_clean_before_start();
+   cart_stop();                  // EXROM and GAME high, C64 in reset
+
+   printf("\nBASIC\n");
+   launcher_disable();
+   c64_release_reset();
+}
+
 // BASIC with the REU (no cartridge)
 void run_basic_reu(void) {
 

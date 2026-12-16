@@ -67,6 +67,9 @@ bool run_prg(const uint8_t *prg, uint32_t size, const char *name, bool with_reu)
 // BASIC with the REU emulation, no program loaded
 void run_basic_reu(void);
 
+// BASIC, no cartridge and no REU
+void run_basic(void);
+
 // raw cartridge image (.ROM/.BIN)
 #define ROM_OK            0
 #define ROM_UNSUPPORTED   1

@@ -46,7 +46,7 @@ void sd_format_size(char *buffer, uint32_t size);
 void sd_format_element(char *buffer, FILINFO *info);
 void sd_send_not_found(SD_STATE *state);
 uint8_t sd_send_page(SD_STATE *state, uint8_t selected_element);
-void sd_dir_open(SD_STATE *state);
+bool sd_dir_open(SD_STATE *state);
 void sd_send_prg_message(const char *message);
 void sd_send_warning_restart(const char *message, const char *filename);
 uint8_t sd_parse_file_number(char *filename, uint8_t *extension);
@@ -71,6 +71,7 @@ uint8_t sd_handle_dir_up(SD_STATE *state, bool root);
 bool chdir_last(void);
 
 const MENU *sd_menu_init(void);
+uint8_t sd_menu_reload(void);
 const MENU *sd_menu_get(void);
 
 #endif

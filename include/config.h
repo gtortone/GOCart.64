@@ -12,8 +12,10 @@
  *   bus_edge=<cycles>    bus loop edge delay (c64_bus_edge_cycles)
  *   bus_hold=<cycles>    bus loop hold time (c64_bus_hold_cycles)
  *   reu=0                programs started without the REU (reu_enabled)
- * The REU line is written only when it is off, the bus timing lines are written only when the values differ from the
- * defaults (C64_BUS_EDGE_DELAY_CYCLES / C64_BUS_HOLD_CYCLES).
+ *   clean=0              no C64 clean start (c64_clean_enable)
+ * The REU and clean start lines are written only when they are off, the bus
+ * timing lines only when the values differ from the defaults
+ * (C64_BUS_EDGE_DELAY_CYCLES / C64_BUS_HOLD_CYCLES).
  */
 
 // highest accepted bus timing value (cycles)
@@ -21,12 +23,12 @@
 
 #define CONFIG_FILE  "/.gocart64.cfg"
 
-// load cfg_file.path / cfg_file.file and the bus timing (call after the SD
+// load cfg_file.path / cfg_file.file and the settings (call after the SD
 // card is mounted)
 bool config_load(void);
 
-// save cfg_file.path / cfg_file.file and the bus timing (call after a
-// successful launch, or after the bus timing has changed)
+// save cfg_file.path / cfg_file.file and the settings (call after a
+// successful launch, or after a setting has changed)
 bool config_save(void);
 
 #endif

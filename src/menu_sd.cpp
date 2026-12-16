@@ -127,7 +127,7 @@ uint8_t sd_send_page(SD_STATE *state, uint8_t selected_element) {
    return element;
 }
 
-void sd_dir_open(SD_STATE *state) {
+bool sd_dir_open(SD_STATE *state) {
    // Append star to end of search string
    size_t search_len = strlen(state->search);
 
@@ -136,12 +136,28 @@ void sd_dir_open(SD_STATE *state) {
       state->search[search_len + 1] = 0;
    }
 
-   if (!dir_open(&state->start_page, state->search))
-      fail_to_read_sd();
+   bool ok = dir_open(&state->start_page, state->search);
 
    state->end_page = state->start_page;
    state->page_no = 0;
    state->dir_end = false;
+   return ok;
+}
+
+// SD card missing or not readable: message and "Retry"
+static uint8_t sd_retry(OPTIONS_STATE *state, OPTIONS_ELEMENT *element, uint8_t flags) {
+   (void)state;
+   (void)element;
+   (void)flags;
+   return sd_menu_reload();
+}
+
+static uint8_t sd_read_error(void) {
+   OPTIONS_STATE *options = options_init("SD card");
+   options_add_empty(options);
+   options_add_text_block(options, "The SD card cannot be read");
+   options_element_text(options_add_element(options, sd_retry), "Retry");
+   return handle_options();
 }
 
 void sd_send_prg_message(const char *message) {
@@ -254,7 +270,8 @@ uint8_t sd_handle_dir(SD_STATE *state) {
    //if (sd_crt_updated(state))
    //   return handle_unsaved_crt(cfg_file.file, sd_handle_save_updated_crt);
    
-   sd_dir_open(state);
+   if (!sd_dir_open(state))
+      return sd_read_error();
 
    dir_current(cfg_file.path, sizeof(cfg_file.path));
    state->in_root = format_path(scratch_buf, false);
@@ -344,7 +361,7 @@ uint8_t sd_handle_change_dir(SD_STATE *state, char *path, bool select_old) {
 
    state->search[0] = 0;
    if (!dir_change(path))
-      fail_to_read_sd();
+      return sd_read_error();
 
    return sd_handle_dir(state);
 }
@@ -732,7 +749,7 @@ uint8_t sd_handle_select(SD_STATE *state, uint8_t flags, uint8_t element) {
    DIR dir = state->start_page;
    for (uint8_t i=0; i<=element_no; i++) {
       if (!dir_read(&dir, &file_info))
-         fail_to_read_sd();
+         return sd_read_error();
 
       if (!file_info.fname[0]) // End of dir
          break;
@@ -823,4 +840,24 @@ const MENU *sd_menu_init(void)
    sd_state.dir_end = true;
 
    return &sd_menu;
+}
+
+// RUN/STOP: mount the SD card again (it may have been changed) and show the
+// current directory, or the root if it is not found
+uint8_t sd_menu_reload(void)
+{
+   bool ok = filesystem_remount();
+   printf("SD card: %s\n", ok ? "mounted" : "mount failed");
+
+   // no card at power on: the configuration has not been read yet
+   if (ok && !cfg_file.path[0])
+      config_load();
+
+   sd_state.search[0] = 0;
+   menu = sd_menu_get();
+   if (!ok)
+      return sd_read_error();      // the path is kept for the next "Retry"
+
+   sd_menu_init();
+   return menu->dir(menu->state);
 }

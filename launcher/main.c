@@ -634,10 +634,6 @@ static uint8_t menuLoop(void)
                 }
                 break;
 
-            case CH_F6:
-                reply = REPLY_BASIC_C128;
-                break;
-
             case CH_F7:
                 reply = REPLY_BASIC;
                 break;
@@ -909,16 +905,21 @@ static void help(void)
     cputsxy(0, 10, "<A-Z> or Fire up    Search");
     cputsxy(0, 11, "<F1> or Fire down   Help");
 
-    cputsxy(0, 13, "Joystick in port 1 or 2");
+    cputsxy(0, 12, "<F5> or Fire right  Settings");
+    cputsxy(0, 13, "<F7>                BASIC with REU");
+    cputsxy(0, 14, "<F8>                BASIC");
+    cputsxy(0, 15, "<RUN/STOP>          Reload SD card");
+
+    cputsxy(0, 17, "Joystick in port 1 or 2");
 
     textcolor(BACKC);
-    cputsxy(0, 15, "Based on Kung Fu Flash by Kim Jorgensen");
+    cputsxy(0, 19, "Based on Kung Fu Flash by Kim Jorgensen");
 
     textcolor(ERRORC);
-    cputsxy(0, 20, "GOCART.64 IS PROVIDED WITH NO");
-    cputsxy(0, 21, "WARRANTY OF ANY KIND.");
+    cputsxy(0, 21, "GOCART.64 IS PROVIDED WITH NO");
+    cputsxy(0, 22, "WARRANTY OF ANY KIND.");
     textcolor(WARNC);
-    cputsxy(0, 22, "USE IT AT YOUR OWN RISK!");
+    cputsxy(0, 23, "USE IT AT YOUR OWN RISK!");
 
     gotoxy(0, 24);
     waitKey();

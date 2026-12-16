@@ -18,6 +18,8 @@
  * 3. This notice may not be removed or altered from any source distribution.
  */
 
+#include <cstdio>
+
 #include "menu.h"
 #include "menu_sd.h"
 #include "menu_options.h"
@@ -25,6 +27,7 @@
 #include "shell.h"
 #include "cartridge.h"
 #include "reu.h"
+#include "config.h"
 
 //
 const MENU *menu;
@@ -113,34 +116,23 @@ void menu_loop(void) {
             //printf("menu_loop: menu->select\n");
             break;
 
-         /*
-         case REPLY_SETTINGS:
+         case REPLY_SETTINGS:       // F5
             cmd = handle_settings();
             break;
 
-         case REPLY_BASIC:
-            cfg_file.boot_type = CFG_BASIC;
-            should_save_cfg = persist_basic_selection();
+         case REPLY_BASIC:          // F7
+            run_basic_reu();
             cmd = CMD_WAIT_SYNC;
             break;
 
-         case REPLY_KILL:
-            cfg_file.boot_type = CFG_KILL;
-            should_save_cfg = persist_basic_selection();
+         case REPLY_KILL:           // F8
+            run_basic();
             cmd = CMD_WAIT_SYNC;
             break;
 
-         case REPLY_BASIC_C128:
-            cfg_file.boot_type = CFG_BASIC_C128;
-            should_save_cfg = persist_basic_selection();
-            cmd = CMD_WAIT_SYNC;
+         case REPLY_RESET:          // RUN/STOP
+            cmd = sd_menu_reload();
             break;
-
-         case REPLY_RESET:
-            c64_send_command(CMD_WAIT_RESET);
-            system_restart();
-            break;
-         */
 
          default:
             cmd = CMD_NONE;
@@ -153,11 +145,6 @@ void menu_loop(void) {
    if (should_save_cfg)
      save_cfg();
    */
-}
-
-void fail_to_read_sd(void) {
-    c64_send_warning("Failed to read SD card");
-    //restart_to_menu();
 }
 
 OPTIONS_STATE * build_options(const char *title, const char *message) {
@@ -195,6 +182,54 @@ uint8_t handle_file_options(const char *file_name, uint8_t file_type, uint8_t el
                       reu_size() >= 1024 * 1024 ? "Run with REU support (1 MB)" :
                       "Run with REU support (256K)", SELECT_FLAG_ACCEPT | SELECT_FLAG_REU_INVERT, element_no);
    options_add_dir(options, "Cancel");
+
+   return handle_options();
+}
+
+//
+// settings (F5): every change is saved at once in the configuration file
+//
+
+static void settings_reu_text(OPTIONS_ELEMENT *element) {
+   char text[ELEMENT_LENGTH];
+   snprintf(text, sizeof(text), "REU for the programs: %s",
+            !reu_enabled ? "off" : reu_size() >= 1024 * 1024 ? "on (1 MB)" : "on (256K)");
+   options_element_text(element, text);
+}
+
+static void settings_clean_text(OPTIONS_ELEMENT *element) {
+   options_element_text(element, c64_clean_is_enabled() ? "Clear the C64 before a start: on" :
+                                                          "Clear the C64 before a start: off");
+}
+
+static uint8_t settings_changed(void) {
+   if (!config_save())
+      return handle_unsupported_ex("Settings", "The settings cannot be saved", CONFIG_FILE);
+   return menu->dir(menu->state);      // show the new value
+}
+
+static uint8_t settings_reu_change(OPTIONS_STATE *state, OPTIONS_ELEMENT *element, uint8_t flags) {
+   (void)state;
+   (void)flags;
+   reu_enabled = !reu_enabled;
+   settings_reu_text(element);
+   return settings_changed();
+}
+
+static uint8_t settings_clean_change(OPTIONS_STATE *state, OPTIONS_ELEMENT *element, uint8_t flags) {
+   (void)state;
+   (void)flags;
+   c64_clean_enable(!c64_clean_is_enabled());
+   settings_clean_text(element);
+   return settings_changed();
+}
+
+uint8_t handle_settings(void) {
+
+   OPTIONS_STATE *options = build_options("Settings", "RETURN changes a value");
+   settings_reu_text(options_add_element(options, settings_reu_change));
+   settings_clean_text(options_add_element(options, settings_clean_change));
+   options_add_dir(options, "Back");
 
    return handle_options();
 }
