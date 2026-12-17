@@ -55,8 +55,8 @@ pico_board_cmake_set_default(PICO_RP2350_A2_SUPPORTED, 1)
 // A0-A15, R/W, ROML, ROMH, IO1, IO2, PHI2, BA, D0-D7: 31 consecutive GPIOs in
 // this order (reu_bus.pio, dma_bus.pio), all in the low GPIO bank
 #ifdef GC_C64_BUS_GPIO1
-// GPIO 1-31: GPIO 0 is the PSRAM chip select. NMI is driven through a
-// transistor (1 = NMI low): GPIO 47 is not 5 V tolerant, like all the GPIO 40-47
+// GPIO 1-31: GPIO 0 is the PSRAM chip select. NMI is connected
+// directly: it needs a 5 V tolerant GPIO (not GPIO 40-47)
 #define GC_ADDR0_PIN          1
 #define GC_RW_PIN             17
 #define GC_ROML_PIN           18
@@ -66,7 +66,7 @@ pico_board_cmake_set_default(PICO_RP2350_A2_SUPPORTED, 1)
 #define GC_PHI2_PIN           22
 #define GC_BA_PIN             23
 #define GC_DATA0_PIN          24
-#define GC_NMI_PIN            47
+#define GC_NMI_PIN            39
 #else
 // GPIO 0-30
 #define GC_ADDR0_PIN          0
@@ -93,9 +93,8 @@ pico_board_cmake_set_default(PICO_RP2350_A2_SUPPORTED, 1)
 #error "PSRAM chip select on a GPIO of the C64 bus"
 #endif
 
-//------------ buttons ----------//
+//------------ button -----------//
 #define GC_BUTTON1_PIN        46
-#define GC_BUTTON2_PIN        39
 
 //------------ debug ------------//
 // UART1 on the free pins of the EXT SPI header (GPIO 40/41 are used by the
