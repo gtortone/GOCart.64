@@ -6,7 +6,7 @@
  * C64 A0, the chip select would drive it.
  *
  * Same as weact_rp2350b_core.h, plus the PSRAM chip select and with the C64
- * bus, NMI and button 2 on other GPIOs (GC_C64_BUS_GPIO1). The PSRAM is used
+ * bus and NMI on other GPIOs (GC_C64_BUS_GPIO1). The PSRAM is used
  * for the cartridge images larger than the SRAM buffer (EasyFlash, Ocean,
  * C64 Game System, Magic Desk, GMod2).
  */

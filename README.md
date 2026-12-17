@@ -217,8 +217,7 @@ GPIOs that depend on the PCB:
 | PHI2 | 21 | 22 |
 | BA | 22 | 23 |
 | C64 D0-D7 | 23-30 | 24-31 |
-| NMI (not used yet) | 31 | 39 |
-| Button 2 (not used yet) | 39 | 47 |
+| NMI (not used yet) | 31 | 47, through a transistor |
 | PSRAM CS | 47 | 0 |
 
 The other ones:
@@ -232,7 +231,7 @@ The other ones:
 | EXT header (SPI1): RX, CS, SCK, TX | 40, 41, 42, 43 |
 | I2C0 slave: SDA, SCL | 40, 41 |
 | Debug UART1: TX, RX | 42, 43 |
-| Button 1 (not used yet) | 46 |
+| Buttons 1, 2 (not used yet) | 46, 39 |
 
 ## Building
 
