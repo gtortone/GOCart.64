@@ -1,5 +1,6 @@
 /*
- * WeAct Studio RP2350B Core with the 8 MB QSPI PSRAM (APS6404L) mounted
+ * WeAct Studio RP2350B Core with the 8 MB QSPI PSRAM (APS6404L) mounted, chip
+ * select rewired to GPIO 47
  *
  * Same as weact_rp2350b_core.h, plus the PSRAM chip select. The PSRAM is used
  * for the cartridge images larger than the SRAM buffer (EasyFlash, Ocean,

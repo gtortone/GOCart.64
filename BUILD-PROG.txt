@@ -8,8 +8,13 @@ cmake -B build/debug -DPICO_BOARD=weact_rp2350b_core -DDEBUG=ON
 
   with the PSRAM (8 MB, CS rewired to GPIO 47):
 
-cmake -B build/release -DPICO_BOARD=weact_rp2350b_core_psram
-cmake -B build/debug -DPICO_BOARD=weact_rp2350b_core_psram -DDEBUG=ON
+cmake -B build/release -DPICO_BOARD=weact_rp2350b_core_psram_cs47
+cmake -B build/debug -DPICO_BOARD=weact_rp2350b_core_psram_cs47 -DDEBUG=ON
+
+  PCB with the C64 bus on GPIO 1-31 (PSRAM CS on GPIO 0), NOT for the other PCBs:
+
+cmake -B build/release -DPICO_BOARD=weact_rp2350b_core_psram_cs0
+cmake -B build/debug -DPICO_BOARD=weact_rp2350b_core_psram_cs0 -DDEBUG=ON
 
 openocd
 -------

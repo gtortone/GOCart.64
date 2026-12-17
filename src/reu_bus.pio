@@ -9,7 +9,7 @@
 ;   bits 17-21 = address of the code for the cycle (do_read or do_write)
 ;   bits 23-30 = D0-D7 (write cycles)
 ;
-; i.e. the GPIO layout of the board: bits 17-22 are the control inputs (ROML
+; i.e. the GPIO layout of the board, from A0: bits 17-22 are the control inputs (ROML
 ; to BA), whose pins are never given to the PIO. One word is pushed to the RX
 ; FIFO at the end of every read (data in bits 0-7, autopush) and write cycle.
 ;
@@ -34,7 +34,10 @@
 ;     and R/W), never changed
 ; Y = cycles still driven with BA low
 ;
-; out pins = GPIO 0-30, in pins = D0, jmp pin = BA
+; out pins = 31 GPIOs from A0, in pins = D0, jmp pin = BA
+;
+; PHI2: GPIO of the boards with A0 on GPIO 0, changed by reu_init() on the
+; other ones
 ;
 .program reu_bus
 .define PUBLIC PHI2 21

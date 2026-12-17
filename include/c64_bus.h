@@ -243,7 +243,7 @@ BUS_INLINE void c64_bus_loop(Cart &cart) {
       sel_pending = false;
       sel_samples = 0;
       early_samples = 0;
-      // cpu_trace: the data bus was driven in this phase (bit 31 of the record)
+      // cpu_trace: the data bus was driven in this phase (BUS_FLAG_MASK)
       uint32_t drove = 0;
 
       bus_edge_delay(edge);
@@ -255,7 +255,7 @@ BUS_INLINE void c64_bus_loop(Cart &cart) {
             break;
 
          if constexpr (bus_has_cycle<Cart>::value || bus_has_cpu_trace<Cart>::value)
-            cpu_last = (control & ~(1u << 31)) | drove;
+            cpu_last = (control & ~BUS_FLAG_MASK) | drove;
 
          if ((control & Cart::COMMIT_SEL) != Cart::COMMIT_SEL) {
             if (++sel_samples >= C64_BUS_COMMIT_MIN_SAMPLES) {
@@ -277,7 +277,7 @@ BUS_INLINE void c64_bus_loop(Cart &cart) {
             DATA_OUT(data);
             SET_DATA_MODE_OUT
             if constexpr (bus_has_cpu_trace<Cart>::value)
-               drove = 1u << 31;
+               drove = BUS_FLAG_MASK;
          } else {
             SET_DATA_MODE_IN
             if constexpr (bus_has_undrive<Cart>::value)

@@ -63,9 +63,17 @@
 #define PHI2_MASK    ((uint32_t)1 << PHI2)
 #define BA_MASK      ((uint32_t)1 << BA)
 
+// bit of the low GPIO bank not used by the C64 bus (31 GPIOs): a flag for the
+// bus records (see c64_bus.h)
+#if GC_ADDR0_PIN == 0
+#define BUS_FLAG_MASK ((uint32_t)1 << 31)
+#else
+#define BUS_FLAG_MASK ((uint32_t)1 << 0)
+#endif
+
 // masks
-#define ADDR_GPIO_MASK     (0xFFFF << PINROMADDR)
-#define DATA_GPIO_MASK     (0xFF << PINROMDATA)
+#define ADDR_GPIO_MASK     (0xFFFFu << PINROMADDR)
+#define DATA_GPIO_MASK     (0xFFu << PINROMDATA)
 
 #define SET_DATA_MODE_OUT     sio_hw->gpio_oe_set = DATA_GPIO_MASK;
 #define SET_DATA_MODE_IN      sio_hw->gpio_oe_clr = DATA_GPIO_MASK;
@@ -74,7 +82,7 @@
 #define GPIO_GET_HIGH_32(v)   pico_default_asm_volatile ("mrc p0, #0, %0, c0, c9" : "=r" (v));
 
 #define ADDR_IN (sio_hw->gpio_in & ADDR_GPIO_MASK) >> PINROMADDR
-#define DATA_OUT(v) sio_hw->gpio_out = (sio_hw->gpio_out & ~(0xFF << PINROMDATA)) | ((v)<<PINROMDATA);
+#define DATA_OUT(v) sio_hw->gpio_out = (sio_hw->gpio_out & ~DATA_GPIO_MASK) | ((uint32_t)(v)<<PINROMDATA);
 #define DATA_IN ((sio_hw->gpio_in & DATA_GPIO_MASK) >> PINROMDATA)
 #define DATA_IN_BYTE DATA_IN
 

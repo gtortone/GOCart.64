@@ -99,8 +99,9 @@ static REU_INLINE void reu_undrive(void) {
    REU_PIO->sm[REU_SM_REG].instr = PIO_MOV_PINDIRS_NULL;
 }
 
-// FIFO words of a cycle, without address and data (the program is at offset 0)
-#define REU_WORD_READ      ((1u << RW) | ((uint32_t)reu_bus_offset_do_read << 17))
+// FIFO words of a cycle, without address and data (the program is at offset 0):
+// bit n is the GPIO of A0 + n
+#define REU_WORD_READ      ((1u << (RW - PINROMADDR)) | ((uint32_t)reu_bus_offset_do_read << 17))
 #define REU_WORD_WRITE     ((uint32_t)reu_bus_offset_do_write << 17)
 #define REU_WORD_IDLE      (0x1FFFFu | ((uint32_t)reu_bus_offset_do_idle << 17))
 
@@ -147,7 +148,7 @@ struct ReuPioBus {
    }
 
    static REU_INLINE void write(uint32_t addr, uint8_t data) {
-      REU_PIO->txf[REU_SM] = REU_WORD_WRITE | addr | ((uint32_t)data << PINROMDATA);
+      REU_PIO->txf[REU_SM] = REU_WORD_WRITE | addr | ((uint32_t)data << (PINROMDATA - PINROMADDR));
    }
 
    static REU_INLINE uint8_t done(void) {

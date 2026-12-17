@@ -540,7 +540,7 @@ void cpu_trace_shell(char *args) {
              (unsigned long)bus_addr(c), (c & RW_MASK) ? 'r' : 'W', bus_data(c),
              (c & ROML_MASK) ? "" : " ROML", (c & ROMH_MASK) ? "" : " ROMH",
              (c & IO1_MASK) ? "" : " IO1", (c & IO2_MASK) ? "" : " IO2",
-             (c & BA_MASK) ? "" : " ba", (c & (1u << 31)) ? " OUT" : "");
+             (c & BA_MASK) ? "" : " ba", (c & BUS_FLAG_MASK) ? " OUT" : "");
    }
 }
 #else

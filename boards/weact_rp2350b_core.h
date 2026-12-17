@@ -1,6 +1,7 @@
 /*
  * WeAct Studio RP2350B Core, without PSRAM
- * (with PSRAM: weact_rp2350b_core_psram.h, which includes this file)
+ * (with PSRAM: weact_rp2350b_core_psram_cs47.h and weact_rp2350b_core_psram_cs0.h,
+ * which include this file)
  */
 
 #ifndef WEACT_RP2350B_CORE_BOARD
@@ -51,6 +52,23 @@ pico_board_cmake_set_default(PICO_RP2350_A2_SUPPORTED, 1)
 #define GC_EXT_I2C_SDA_PIN    40
 
 //------ cartridge interface -----//
+// A0-A15, R/W, ROML, ROMH, IO1, IO2, PHI2, BA, D0-D7: 31 consecutive GPIOs in
+// this order (reu_bus.pio, dma_bus.pio), all in the low GPIO bank
+#ifdef GC_C64_BUS_GPIO1
+// GPIO 1-31: GPIO 0 is the PSRAM chip select. NMI needs a 5 V tolerant GPIO
+// (not GPIO 40-47)
+#define GC_ADDR0_PIN          1
+#define GC_RW_PIN             17
+#define GC_ROML_PIN           18
+#define GC_ROMH_PIN           19
+#define GC_IO1_PIN            20
+#define GC_IO2_PIN            21
+#define GC_PHI2_PIN           22
+#define GC_BA_PIN             23
+#define GC_DATA0_PIN          24
+#define GC_NMI_PIN            39
+#else
+// GPIO 0-30
 #define GC_ADDR0_PIN          0
 #define GC_RW_PIN             16
 #define GC_ROML_PIN           17
@@ -61,6 +79,7 @@ pico_board_cmake_set_default(PICO_RP2350_A2_SUPPORTED, 1)
 #define GC_BA_PIN             22
 #define GC_DATA0_PIN          23
 #define GC_NMI_PIN            31
+#endif
 #define GC_IRQ_PIN            32
 #define GC_RESET_PIN          33 
 #define GC_DMA_PIN            38
@@ -68,12 +87,19 @@ pico_board_cmake_set_default(PICO_RP2350_A2_SUPPORTED, 1)
 #define GC_EXROM_PIN          45
 
 //------------- PSRAM ------------//
-// GC_PSRAM_CS_PIN: set by weact_rp2350b_core_psram.h (board with the PSRAM).
-// GPIO 47 is reserved for it, not used on the board without the PSRAM
+// GC_PSRAM_CS_PIN: set by weact_rp2350b_core_psram_cs47.h and _cs0.h (boards
+// with the PSRAM). Without it GPIO 47 is not used
+#if defined(GC_PSRAM_CS_PIN) && GC_PSRAM_CS_PIN >= GC_ADDR0_PIN && GC_PSRAM_CS_PIN < GC_DATA0_PIN + 8
+#error "PSRAM chip select on a GPIO of the C64 bus"
+#endif
 
 //------------ buttons ----------//
 #define GC_BUTTON1_PIN        46
+#ifdef GC_C64_BUS_GPIO1
+#define GC_BUTTON2_PIN        47
+#else
 #define GC_BUTTON2_PIN        39
+#endif
 
 //------------ debug ------------//
 // UART1 on the free pins of the EXT SPI header (GPIO 40/41 are used by the

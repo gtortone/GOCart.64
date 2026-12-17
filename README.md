@@ -193,33 +193,46 @@ The values can also be set from the debug shell (`bus edge <n> hold <n> save`).
 ## Hardware
 
 GOCart.64 runs on a WeAct Studio RP2350B Core board (RP2350B, 16 MB flash).
-Two board definitions are available in `boards/`:
+The board definitions are in `boards/`:
 
 | Board | Description |
 |---|---|
 | `weact_rp2350b_core` | Without PSRAM (GPIO 47 not used) |
-| `weact_rp2350b_core_psram` | 8 MB PSRAM. Its footprint has the chip select on GPIO 0 (C64 A0): it is rewired to GPIO 47 (QMI CS1) |
+| `weact_rp2350b_core_psram_cs47` | 8 MB PSRAM. Its footprint has the chip select on GPIO 0 (C64 A0): it is rewired to GPIO 47 (QMI CS1) |
+| `weact_rp2350b_core_psram_cs0` | 8 MB PSRAM, chip select on GPIO 0, no change to the WeAct board. Only for the PCB with the C64 bus on GPIO 1-31 |
+
+The first two use the same PCB. Do not use `cs0` on it: GPIO 0 is C64 A0 there,
+and the chip select would drive it.
 
 ### Pin assignment
 
+GPIOs that depend on the PCB:
+
+| Function | `core`, `cs47` | `cs0` |
+|---|---|---|
+| C64 A0-A15 | 0-15 | 1-16 |
+| R/W | 16 | 17 |
+| ROML, ROMH | 17, 18 | 18, 19 |
+| IO1, IO2 | 19, 20 | 20, 21 |
+| PHI2 | 21 | 22 |
+| BA | 22 | 23 |
+| C64 D0-D7 | 23-30 | 24-31 |
+| NMI (not used yet) | 31 | 39 |
+| Button 2 (not used yet) | 39 | 47 |
+| PSRAM CS | 47 | 0 |
+
+The other ones:
+
 | Function | GPIO |
 |---|---|
-| C64 A0-A15 | 0-15 |
-| R/W | 16 |
-| ROML, ROMH | 17, 18 |
-| IO1, IO2 | 19, 20 |
-| PHI2 | 21 |
-| BA | 22 |
-| C64 D0-D7 | 23-30 |
-| NMI, IRQ, RESET | 31, 32, 33 |
+| IRQ, RESET | 32, 33 |
 | DMA | 38 |
 | GAME, EXROM | 44, 45 |
 | SD card (SPI0): SCK, TX, RX, CS | 34, 35, 36, 37 |
 | EXT header (SPI1): RX, CS, SCK, TX | 40, 41, 42, 43 |
 | I2C0 slave: SDA, SCL | 40, 41 |
 | Debug UART1: TX, RX | 42, 43 |
-| Button 1, button 2 | 46, 39 |
-| PSRAM CS | 47 |
+| Button 1 (not used yet) | 46 |
 
 ## Building
 
@@ -240,9 +253,9 @@ then appends the launcher to the firmware image:
 cmake -B build/release -DPICO_BOARD=weact_rp2350b_core
 cmake -B build/debug -DPICO_BOARD=weact_rp2350b_core -DDEBUG=ON
 
-# board with PSRAM
-cmake -B build/release -DPICO_BOARD=weact_rp2350b_core_psram
-cmake -B build/debug -DPICO_BOARD=weact_rp2350b_core_psram -DDEBUG=ON
+# board with PSRAM (chip select on GPIO 47; new PCB: ..._psram_cs0)
+cmake -B build/release -DPICO_BOARD=weact_rp2350b_core_psram_cs47
+cmake -B build/debug -DPICO_BOARD=weact_rp2350b_core_psram_cs47 -DDEBUG=ON
 
 make -C build/release
 ```

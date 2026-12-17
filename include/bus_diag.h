@@ -49,7 +49,7 @@ struct BusCrashDetect {
    uint32_t rep;
 
    inline __attribute__((always_inline)) void cycle(uint32_t control) {
-      uint32_t c = control & ~(1u << 31);
+      uint32_t c = control & ~BUS_FLAG_MASK;
       if (c == prev) {
          if (++rep == BUS_CRASH_JAM_CYCLES && (c & BA_MASK))
             bus_scan_crash = 1;

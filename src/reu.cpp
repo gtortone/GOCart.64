@@ -19,8 +19,8 @@
 #define REU_ADDR_PINS      17          // A0-A15, R/W
 #define REU_OUT_PINS       31          // up to D7
 
-static_assert(GC_ADDR0_PIN == 0 && GC_RW_PIN == 16 && GC_DATA0_PIN == 23 &&
-              GC_PHI2_PIN == reu_bus_PHI2, "reu_bus.pio: GPIO layout");
+static_assert(GC_RW_PIN == GC_ADDR0_PIN + 16 && GC_DATA0_PIN == GC_ADDR0_PIN + 23 &&
+              GC_DATA0_PIN + DATAWIDTH <= 32, "reu_bus.pio: GPIO layout");
 static_assert(REU_SRAM_SIZE <= CRT_BUFFER_SIZE, "REU memory larger than crt_buf");
 
 ReuState reu;
@@ -53,7 +53,21 @@ static void reu_set_delay(uint32_t first, uint32_t cycles) {
 
 void reu_init(void) {
    // the words of the FIFO hold addresses of the program: fixed offset
-   pio_add_program_at_offset(REU_PIO, &reu_bus_program, 0);
+   if (GC_PHI2_PIN == reu_bus_PHI2) {
+      pio_add_program_at_offset(REU_PIO, &reu_bus_program, 0);
+      return;
+   }
+
+   // PHI2 on another GPIO: change the "wait gpio" instructions
+   uint16_t code[32];
+   for (uint32_t i = 0; i < reu_bus_program.length; i++) {
+      code[i] = reu_bus_program.instructions[i];
+      if ((code[i] & 0xE060) == 0x2000)
+         code[i] = (code[i] & ~0x1F) | GC_PHI2_PIN;
+   }
+   pio_program_t program = reu_bus_program;
+   program.instructions = code;
+   pio_add_program_at_offset(REU_PIO, &program, 0);
 }
 
 uint32_t reu_size(void) {
