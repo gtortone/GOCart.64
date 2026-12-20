@@ -12,7 +12,7 @@ and uses its C64 launcher.
 ## Features
 
 - Menu on the C64 screen to browse the SD card and start files
-- CRT cartridge images: 20 hardware types, including EasyFlash up to 1 MB
+- CRT cartridge images: 21 hardware types, including EasyFlash up to 1 MB
   and Magic Desk 16 up to 2 MB
 - Raw ROM images (8K, 16K, Ultimax)
 - PRG and P00 programs
@@ -60,6 +60,7 @@ The settings are saved in the configuration file as soon as they are changed.
 | CRT ID | Cartridge | Notes |
 |---:|---|---|
 | 0 | Normal cartridge | 8K, 16K, Ultimax |
+| 3 | Final Cartridge III, III+ | button 1 = freezer; the fast loader speeds up a disk drive on the serial port, not the files on the SD card |
 | 4 | Simons' BASIC | |
 | 5 | Ocean | up to 512K, PSRAM |
 | 7 | Fun Play, Power Play | |
@@ -218,7 +219,7 @@ GPIOs that depend on the PCB:
 | PHI2 | 21 | 22 |
 | BA | 22 | 23 |
 | C64 D0-D7 | 23-30 | 24-31 |
-| NMI (not used yet) | 31 | 39 |
+| NMI | 31 | 39 |
 | PSRAM CS | 47 | 0 |
 
 The other ones:
@@ -232,7 +233,7 @@ The other ones:
 | EXT header (SPI1): RX, CS, SCK, TX | 40, 41, 42, 43 |
 | I2C0 slave: SDA, SCL | 40, 41 |
 | Debug UART1: TX, RX | 42, 43 |
-| Button 1 (not used yet) | 46 |
+| Button 1 (freezer), to GND | 46 |
 
 ## Building
 
@@ -305,6 +306,7 @@ on UART1 (GPIO 42 TX, 43 RX).
 | `bus scan <file.crt> [seconds [from to [step [repeat]]]]` | Start an EasyFlash CRT with every edge delay value; crashes (JAM, BRK) are detected |
 | `psram [test [kb]]` | PSRAM information and memory test |
 | `reu [on \| off \| basic \| sample <ns> \| bawrite <on \| off>]` | REU registers and transfer counters; start the programs with or without the REU (saved); start BASIC with the REU; time from the PHI2 edge to the data sample; write cycle with BA just gone low, like the real REU |
+| `freeze` | Freezer button of the running cartridge (Final Cartridge III) |
 | `cputrace ...` | EasyFlash CPU trace (`EF_DEBUG_CPU_TRACE` in `include/bus_diag.h`): every bus cycle recorded, with triggers on addresses, JAM and BRK |
 | `info` | Memory usage |
 
@@ -321,6 +323,7 @@ write cartridge buffer, set LED.
 |---|---|
 | `utils/mkcart_buscal.py` | Bus timing calibration CRT |
 | `utils/mkcart_banktest.py` | Bank test CRTs for Ocean, C64 Game System, Magic Desk, GMod2, Magic Desk 16 (512K-2 MB, for the PSRAM) |
+| `utils/mkcart_fc3test.py` | Final Cartridge III test CRT (banks, modes, NMI line, freezer, no disk drive needed) |
 | `utils/mkcart_epyxtest.py` | Epyx FastLoad test CRT (ROM on/off timing, no disk drive needed) |
 | `utils/mkcart_readtest.py`, `utils/mkcart_copytest.py` | EasyFlash ROM read test CRTs |
 | `utils/mkcart_streamtest.py` | EF3 USB transfer test CRT (with the VIC-II stealing the bus) |

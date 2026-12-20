@@ -44,6 +44,17 @@ static bool gmod2_active;                     // GMod2 running (cart_poll)
 
 #define GMOD2_FILL_REQ    0x10000
 
+// freezer button: the running cartridge has a freezer, request for core1
+static bool freezer_active;
+static volatile bool freeze_req;
+
+bool cart_freeze(void) {
+   if (!freezer_active)
+      return false;
+   freeze_req = true;
+   return true;
+}
+
 // core0: ERAL / WRAL requested by core1, 2K at once
 static void gmod2_eep_fill_pending(void) {
    uint32_t req = gmod2_eep_fill_req;
@@ -159,7 +170,10 @@ static void cart_stop(void) {
 
    c64_hold_reset();
    c64_set_exrom_game(1, 1);
+   c64_nmi_set(false);
 
+   freezer_active = false;
+   freeze_req = false;
    eapi_active = false;
 #if defined(DEBUG) && EF_DEBUG_CPU_TRACE
    cpu_trace_reset(false);
@@ -454,6 +468,16 @@ uint8_t run_cart(IDataReader &r, const char *file_name) {
          args.bank_mask = cart_bank_mask(((uint32_t)crt->getLastBank() + 1) * 8*1024);
          printf("cart: Magic Desk 16\n");
          multicore_launch_core1(run_cart_magic_desk16);
+         multicore_fifo_push_blocking((uint32_t)&args);
+         break;
+
+      case 3:
+         // Final Cartridge III (3): 4 banks of 16K, FC III+: 16 banks
+         args.crt_buf = crt_buf;
+         args.bank_mask = cart_bank_mask(((uint32_t)crt->getLastBank() + 1) * 8*1024) & 0x0F;
+         printf("cart: Final Cartridge III (%d banks)\n", crt->getLastBank() + 1);
+         freezer_active = true;
+         multicore_launch_core1(run_cart_final_iii);
          multicore_fifo_push_blocking((uint32_t)&args);
          break;
 
@@ -1804,6 +1828,136 @@ CART_FUNC void __time_critical_func(run_cart_westermann)(void) {
 //
 
 /*
+ * Final Cartridge III (3)
+ *
+ * 4 banks of 16K (FC III+: 16 banks), starts in 16K mode with bank 0
+ * $DFFF write: bit 0-1 (FC III+: 0-3) = bank, bit 4 = EXROM, bit 5 = GAME,
+ *   bit 6 = NMI line (0: low), bit 7 = 1 register hidden until the next reset
+ * $DE00-$DFFF read: last two pages of the ROML half of the bank, always visible
+ *
+ * Freezer button: NMI goes low; when the 6510 takes the NMI it writes PC and
+ * status to the stack, the only 3 writes in a row of a program (with BRK and
+ * IRQ). After them GAME goes low (Ultimax): the NMI vector is read from the
+ * cartridge. The register is visible again, the bank does not change.
+ */
+// the NMI is taken in a few cycles, more with the VIC-II stealing the bus.
+// If not (line already held low by the program) the request is dropped: an
+// IRQ must not be mistaken for it
+#define FC3_FREEZE_CYCLES     500
+
+struct FinalIIICart {
+
+   static constexpr uint32_t COMMIT_SEL = IO2_MASK;
+   static constexpr uint32_t IO_MASK = IO1_MASK | IO2_MASK;
+
+   uint8_t *crt_buf;
+   uint32_t bank_mask;
+   uint8_t *rom_ptr;
+   uint32_t sel_mask;      // lines answered: IO1, IO2 and the ROM ones
+   bool ultimax;
+   bool hidden;
+   bool nmi_low;           // NMI line held by the register (or by a freeze)
+   uint32_t freeze;        // cycles left to take the NMI of the button, 0: no
+   uint32_t writes;        // consecutive write cycles
+
+   // write to the register
+   CART_METHOD bool reg_write(uint32_t control) {
+      return !(control & RW_MASK) && (bus_addr(control) & 0xFF) == 0xFF && !hidden;
+   }
+
+   CART_METHOD bool cpu_read(uint32_t control, uint8_t &data) {
+      if (ROM_SEL(control, sel_mask)) {
+         data = rom_ptr[bus_addr(control) & 0x3FFF];     // $DExx, $DFxx: $1Exx, $1Fxx
+         return true;
+      }
+      return false;
+   }
+
+   CART_METHOD void commit(uint32_t control) {
+
+      if (!reg_write(control))
+         return;
+
+      uint8_t data = bus_data(control);
+      bool exrom = data & 0x10;
+      bool game = data & 0x20;
+
+      rom_ptr = crt_buf + (data & bank_mask) * 16*1024;
+      c64_set_exrom_game(exrom, game);
+      sel_mask = IO_MASK | rom_mask_of(exrom, game);
+      ultimax = exrom && !game;
+      hidden = data & 0x80;
+      nmi_low = !(data & 0x40);
+      c64_nmi_set(nmi_low);
+      freeze = 0;
+   }
+
+   // every cycle, after commit()
+   CART_METHOD void cycle(uint32_t control) {
+
+      if (!freeze) {
+         if (freeze_req) {
+            freeze_req = false;
+            // NMI already low: no edge, the button has no effect
+            if (!nmi_low) {
+               c64_nmi_set(true);
+               freeze = FC3_FREEZE_CYCLES;
+               writes = 0;
+            }
+         }
+         return;
+      }
+
+      if (control & RW_MASK) {
+         writes = 0;
+         if (--freeze == 0)
+            c64_nmi_set(false);
+         return;
+      }
+
+      if (++writes == 3) {
+         c64_set_exrom_game(1, 0);     // Ultimax
+         sel_mask = IO_MASK | ROM_MASK_ULTIMAX;
+         ultimax = true;
+         hidden = false;
+         nmi_low = true;
+         freeze = 0;
+      }
+   }
+
+   // the mode takes effect during the write cycle (see early_commit in
+   // c64_bus.h), bank and NMI change at the end of the cycle
+   CART_METHOD void early_commit(uint32_t control) {
+      if (reg_write(control)) {
+         uint8_t data = bus_data(control);
+         c64_set_exrom_game(data & 0x10, data & 0x20);
+      }
+   }
+
+   CART_METHOD bool vic_enabled(void) { return ultimax; }
+
+   CART_METHOD uint8_t vic_read(uint32_t addr) {
+      return rom_ptr[addr & 0x3FFF];
+   }
+};
+
+CART_FUNC void __time_critical_func(run_cart_final_iii)(void) {
+
+   core1_args_t *p = (core1_args_t*) multicore_fifo_pop_blocking();
+   FinalIIICart cart = { p->crt_buf, p->bank_mask, p->crt_buf,
+                         FinalIIICart::IO_MASK | ROM_MASK_16K, false, false, true, 0, 0 };
+
+   // the reset clears the register: NMI is low until the first write
+   c64_nmi_set(true);
+   c64_reset();
+   /* uint32_t irqstatus = */ save_and_disable_interrupts();
+
+   c64_bus_loop(cart);
+}
+
+//
+
+/*
  * Simons' BASIC (4)
  *
  * 16K, starts in the mode of the CRT header
@@ -2968,6 +3122,9 @@ void cart_poll(void) {
       printf("EasyFlash: %lu cache misses\n", (unsigned long)dbg_misses);
    }
 #endif
+
+   if (button1_pressed() && cart_freeze())
+      printf("freeze\n");
 
    // write the GMod2 EEPROM file a while after the last change
    if (gmod2_active) {

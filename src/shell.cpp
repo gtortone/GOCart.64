@@ -213,6 +213,10 @@ void poll_shell(void) {
          } else if (strcmp(token, "reu") == 0) {
             // REU state and settings, BASIC with the REU (see reu.h)
             reu_shell(strtok(NULL, ""));
+         } else if (strcmp(token, "freeze") == 0) {
+            // freezer button of the running cartridge
+            if (!cart_freeze())
+               printf("the running cartridge has no freezer\n");
          } else if (strcmp(token, "cputrace") == 0) {
             // EasyFlash CPU trace (EF_DEBUG_CPU_TRACE in bus_diag.h)
             cpu_trace_shell(strtok(NULL, ""));

@@ -44,6 +44,11 @@ inline void c64_irq_set(bool assert) {
    gpio_set_dir(IRQ, assert);       // output value is 0
 }
 
+// NMI line (open drain like DMA, see board_setup)
+inline void c64_nmi_set(bool assert) {
+   gpio_set_dir(NMI, assert);       // output value is 0
+}
+
 /*
  * Bus driver during DMA (dma_bus.pio): A0-A15 and R/W are driven in the PHI2
  * high phases while the 6510 is stopped (a floating bus corrupts the DRAM).

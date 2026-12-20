@@ -74,9 +74,11 @@ void board_setup(void) {
    gpio_disable_pulls(BA);
    gpio_set_dir(BA, GPIO_IN);
 
-   //gpio_init(NMI);
-   //gpio_set_dir(NMI, GPIO_OUT);
-   //gpio_put(NMI, 1);
+   // NMI: open drain like DMA and IRQ (c64_nmi_set)
+   gpio_init(NMI);
+   gpio_disable_pulls(NMI);
+   gpio_put(NMI, 0);
+   gpio_set_dir(NMI, GPIO_IN);
 
    gpio_init(EXROM);
    gpio_disable_pulls(EXROM);
@@ -120,4 +122,30 @@ void board_setup(void) {
 
    // set DATA lines (D0...D7) as input
    SET_DATA_MODE_IN
+
+   // button 1 closes to GND
+   gpio_init(BUTTON1);
+   gpio_pull_up(BUTTON1);
+}
+
+#define BUTTON_DEBOUNCE_US    10000
+
+bool button1_pressed(void) {
+
+   static bool pressed;          // debounced state
+   static uint32_t since;        // time of the last sample equal to it
+
+   bool now = !gpio_get(BUTTON1);
+   uint32_t t = time_us_32();
+
+   if (now == pressed) {
+      since = t;
+      return false;
+   }
+   if (t - since < BUTTON_DEBOUNCE_US)
+      return false;
+
+   pressed = now;
+   since = t;
+   return pressed;
 }

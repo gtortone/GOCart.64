@@ -162,8 +162,8 @@ private:
          // C64 Game System, Prophet64, RGCD, Rex Utility, GMod2, Epyx FastLoad: 8K mode
          exrom = 0;
          game = 1;
-      } else if(type == 11 || type == 13 || type == 16 || type == 21) {
-         // Westermann, Final Cartridge I, Warp Speed, Comal-80: 16K mode
+      } else if(type == 11 || type == 13 || type == 16 || type == 21 || type == 3) {
+         // Westermann, Final Cartridge I and III, Warp Speed, Comal-80: 16K mode
          exrom = game = 0;
       } else if(type == 85) {
          // Magic Desk 16: always starts in 16K mode

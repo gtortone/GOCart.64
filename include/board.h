@@ -26,6 +26,8 @@
 #define GAME         GC_GAME_PIN
 #define EXROM        GC_EXROM_PIN
 
+#define BUTTON1      GC_BUTTON1_PIN
+
 // SD pins
 #define SD_SPI_PORT  spi_get_instance(GC_SD_SPI)
 #define SD_SCK       GC_SD_SPI_SCK_PIN
@@ -98,5 +100,8 @@
 #define SYST_CVR (*(volatile uint32_t*)0xE000E018)
 
 void board_setup(void);
+
+// core0, often: true once for every press of button 1 (debounced)
+bool button1_pressed(void);
 
 #endif

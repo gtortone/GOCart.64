@@ -85,6 +85,10 @@ bool run_c64_clean(void);
 void c64_clean_enable(bool enable);
 bool c64_clean_is_enabled(void);
 
+// freezer button (button 1, or the shell command "freeze"): false if the
+// running cartridge has no freezer
+bool cart_freeze(void);
+
 // serve requests from the running cartridge (EasyFlash EAPI), call from core0 idle loop
 void cart_poll(void);
 
@@ -102,6 +106,7 @@ void run_cart_westermann(void);
 void run_cart_rex_utility(void);
 void run_cart_epyx(void);
 void run_cart_final_i(void);
+void run_cart_final_iii(void);
 void run_cart_c64gs(void);
 void run_cart_warp_speed(void);
 void run_cart_comal80(void);
