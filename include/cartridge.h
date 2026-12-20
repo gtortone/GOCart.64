@@ -100,6 +100,7 @@ void run_cart_zaxxon(void);
 void run_cart_simons_basic(void);
 void run_cart_westermann(void);
 void run_cart_rex_utility(void);
+void run_cart_epyx(void);
 void run_cart_final_i(void);
 void run_cart_c64gs(void);
 void run_cart_warp_speed(void);

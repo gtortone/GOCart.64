@@ -12,7 +12,7 @@ and uses its C64 launcher.
 ## Features
 
 - Menu on the C64 screen to browse the SD card and start files
-- CRT cartridge images: 19 hardware types, including EasyFlash up to 1 MB
+- CRT cartridge images: 20 hardware types, including EasyFlash up to 1 MB
   and Magic Desk 16 up to 2 MB
 - Raw ROM images (8K, 16K, Ultimax)
 - PRG and P00 programs
@@ -64,6 +64,7 @@ The settings are saved in the configuration file as soon as they are changed.
 | 5 | Ocean | up to 512K, PSRAM |
 | 7 | Fun Play, Power Play | |
 | 8 | Super Games | |
+| 10 | Epyx FastLoad | speeds up a disk drive on the serial port, not the files on the SD card |
 | 11 | Westermann Learning | |
 | 12 | Rex Utility | |
 | 13 | Final Cartridge I | |
@@ -320,6 +321,7 @@ write cartridge buffer, set LED.
 |---|---|
 | `utils/mkcart_buscal.py` | Bus timing calibration CRT |
 | `utils/mkcart_banktest.py` | Bank test CRTs for Ocean, C64 Game System, Magic Desk, GMod2, Magic Desk 16 (512K-2 MB, for the PSRAM) |
+| `utils/mkcart_epyxtest.py` | Epyx FastLoad test CRT (ROM on/off timing, no disk drive needed) |
 | `utils/mkcart_readtest.py`, `utils/mkcart_copytest.py` | EasyFlash ROM read test CRTs |
 | `utils/mkcart_streamtest.py` | EF3 USB transfer test CRT (with the VIC-II stealing the bus) |
 | `utils/mkprg_reutest.py` | REU test PRG (all the transfer types, with badlines and sprites) |

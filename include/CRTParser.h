@@ -158,8 +158,8 @@ private:
       } else if(type == 18) {
          // Zaxxon: always 16K mode
          exrom = game = 0;
-      } else if(type == 15 || type == 43 || type == 57 || type == 12 || type == 60) {
-         // C64 Game System, Prophet64, RGCD, Rex Utility, GMod2: 8K mode
+      } else if(type == 15 || type == 43 || type == 57 || type == 12 || type == 60 || type == 10) {
+         // C64 Game System, Prophet64, RGCD, Rex Utility, GMod2, Epyx FastLoad: 8K mode
          exrom = 0;
          game = 1;
       } else if(type == 11 || type == 13 || type == 16 || type == 21) {

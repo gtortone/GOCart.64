@@ -465,6 +465,14 @@ uint8_t run_cart(IDataReader &r, const char *file_name) {
          multicore_fifo_push_blocking((uint32_t)&args);
          break;
 
+      case 10:
+         // Epyx FastLoad (10)
+         args.crt_buf = crt_buf;
+         printf("cart: Epyx FastLoad\n");
+         multicore_launch_core1(run_cart_epyx);
+         multicore_fifo_push_blocking((uint32_t)&args);
+         break;
+
       case 11:
          // Westermann Learning (11)
          args.crt_buf = crt_buf;
@@ -1886,6 +1894,71 @@ CART_FUNC void CART_IN_SCRATCH_X(run_cart_rex_utility)(void) {
 
    core1_args_t *p = (core1_args_t*) multicore_fifo_pop_blocking();
    RexUtilityCart cart = { p->crt_buf, ROM_MASK_8K };
+
+   c64_reset();
+   /* uint32_t irqstatus = */ save_and_disable_interrupts();
+
+   c64_bus_loop(cart);
+}
+
+//
+
+/*
+ * Epyx FastLoad (10)
+ *
+ * 8K at ROML, starts enabled, no registers: a capacitor switches the ROM
+ * ROML or IO1 ($DE00-$DEFF) read: capacitor discharged, cartridge on
+ * EPYX_ROM_CYCLES cycles without these reads: charged, cartridge off
+ * $DF00-$DFFF: last page of the ROM, always visible
+ */
+#ifndef EPYX_ROM_CYCLES
+#define EPYX_ROM_CYCLES    512      // like VICE
+#endif
+
+struct EpyxCart {
+
+   static constexpr uint32_t COMMIT_SEL = IO1_MASK | ROML_MASK;
+
+   uint8_t *rom;
+   uint32_t sel_mask;      // lines answered: IO2, and ROML when on
+   uint32_t cycles;        // cycles left before the cartridge is off, 0: off
+
+   CART_METHOD bool cpu_read(uint32_t control, uint8_t &data) {
+      if (ROM_SEL(control, sel_mask)) {
+         data = rom[bus_addr(control) & 0x1FFF];     // $DFxx: $1Fxx
+         return true;
+      }
+      return false;
+   }
+
+   CART_METHOD void commit(uint32_t control) {
+      if (!(control & RW_MASK))
+         return;
+      if (!cycles) {
+         c64_set_exrom_game(0, 1);     // 8K
+         sel_mask = IO2_MASK | ROM_MASK_8K;
+      }
+      cycles = EPYX_ROM_CYCLES;
+   }
+
+   // every cycle, after commit()
+   CART_METHOD void cycle(uint32_t control) {
+      (void)control;
+      if (cycles && --cycles == 0) {
+         c64_set_exrom_game(1, 1);     // none
+         sel_mask = IO2_MASK;
+      }
+   }
+
+   CART_METHOD bool vic_enabled(void) { return false; }
+
+   CART_METHOD uint8_t vic_read(uint32_t addr) { (void)addr; return 0; }
+};
+
+CART_FUNC void __time_critical_func(run_cart_epyx)(void) {
+
+   core1_args_t *p = (core1_args_t*) multicore_fifo_pop_blocking();
+   EpyxCart cart = { p->crt_buf, IO2_MASK | ROM_MASK_8K, EPYX_ROM_CYCLES };
 
    c64_reset();
    /* uint32_t irqstatus = */ save_and_disable_interrupts();
