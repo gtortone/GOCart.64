@@ -65,6 +65,13 @@ bool sd_c128_only_warning(uint8_t flags);
 uint8_t sd_handle_c128_only_warning(const char *file_name, uint8_t element);
 // load a PRG/P00 file in PRG_BUF, returns the PRG size or 0 (name: shown while loading)
 uint32_t sd_load_prg(const char *file_name, uint8_t file_type, char *name, size_t name_size);
+// start a CRT file, returns false on error
+bool sd_run_crt(const char *file_name);
+// start a raw 8K, 16K or Ultimax image, returns the run_rom() result
+uint8_t sd_run_rom(const char *file_name);
+// start a raw image with 8K banks (Magic Desk, Hucky). Returns false if it is not
+// one (nothing done: see run_rom), else true and *ok = cartridge started
+bool sd_run_banked_rom(const char *file_name, bool *ok);
 uint8_t sd_handle_load(SD_STATE *state, const char *file_name, uint8_t file_type, uint8_t flags, uint8_t element);
 uint8_t sd_handle_select(SD_STATE *state, uint8_t flags, uint8_t element);
 uint8_t sd_handle_dir_up(SD_STATE *state, bool root);

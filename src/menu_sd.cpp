@@ -29,6 +29,7 @@
 #include "file_types.h"
 
 #include "FileReader.h"
+#include "RawRomReader.h"
 #include "cartridge.h"
 #include "menu_t64.h"
 #include "menu_d64.h"
@@ -496,13 +497,50 @@ uint32_t sd_load_prg(const char *file_name, uint8_t file_type, char *name, size_
    return size;
 }
 
+/*
+ * The core0 stack is about 2.5K and a file object takes 600 bytes: the functions
+ * below are noinline so that only one file object at a time is on the stack.
+ * An overflow overwrites the bus loops in SCRATCH_Y (e.g. RGCD, Hucky).
+ */
+
+// start a CRT file, returns false on error
+bool __attribute__((noinline)) sd_run_crt(const char *file_name) {
+
+   FileReader fr(file_name);
+   return run_cart(fr, file_name) == 0;
+}
+
+// start a raw 8K, 16K or Ultimax image, returns the run_rom() result
+uint8_t __attribute__((noinline)) sd_run_rom(const char *file_name) {
+
+   // load in PRG_BUF padded with $FF, read one byte more than 16K to detect larger files
+   FIL file;
+   if (!file_open(&file, file_name, FA_READ))
+      return ROM_UNSUPPORTED;
+   memset(PRG_BUF, 0xFF, 16*1024 + 1);
+   uint32_t len = file_read(&file, PRG_BUF, 16*1024 + 1);
+   file_close(&file);
+
+   return run_rom(PRG_BUF, len);
+}
+
+bool __attribute__((noinline)) sd_run_banked_rom(const char *file_name, bool *ok) {
+
+   FileReader fr(file_name);
+   RawRomReader raw(fr);
+   if (!raw.detect())
+      return false;
+
+   printf("\nrom: %lu bytes, detected as %s\n", (unsigned long)fr.size(), raw.type_name());
+   *ok = run_cart(raw, file_name) == 0;
+   return true;
+}
+
 uint8_t sd_handle_load(SD_STATE *state, const char *file_name, uint8_t file_type, uint8_t flags, uint8_t element) {
    switch (file_type) {
 
       case FILE_CRT: {
-         //FIL file;
-         FileReader fr(file_name);
-         if (run_cart(fr, file_name) == 0)
+         if (sd_run_crt(file_name))
             config_save();      // start from here at the next power on
          return CMD_WAIT_SYNC;
       }
@@ -524,15 +562,15 @@ uint8_t sd_handle_load(SD_STATE *state, const char *file_name, uint8_t file_type
       break;
 
       case FILE_ROM: {
-         // load in PRG_BUF padded with $FF, read one byte more than 16K to detect larger files
-         FIL file;
-         if (!file_open(&file, file_name, FA_READ))
-            return handle_unsupported(file_name);
-         memset(PRG_BUF, 0xFF, 16*1024 + 1);
-         uint32_t len = file_read(&file, PRG_BUF, 16*1024 + 1);
-         file_close(&file);
+         // image with 8K banks: started like a CRT file
+         bool started;
+         if (sd_run_banked_rom(file_name, &started)) {
+            if (started)
+               config_save();   // start from here at the next power on
+            return CMD_WAIT_SYNC;
+         }
 
-         uint8_t res = run_rom(PRG_BUF, len);
+         uint8_t res = sd_run_rom(file_name);
          if (res == ROM_C128)
             return handle_unsupported_ex("Unsupported", "C128 cartridges are not supported", file_name);
          if (res != ROM_OK)

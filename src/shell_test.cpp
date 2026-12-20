@@ -104,10 +104,10 @@ static uint32_t test_count_files(const char *pattern) {
  * Largest file that fits in the cartridge memory:
  *  - CRT: crt_buf plus the CRT header (64 bytes) and one 16 byte chip header
  *    for every 8K of data
- *  - ROM/BIN: 16K (see run_rom)
+ *  - ROM/BIN: crt_buf (images with 8K banks, see RawRomReader)
  */
 #define TEST_CRT_MAX_FILE_SIZE   (64 + CRT_BUFFER_SIZE + 16 * (CRT_BUFFER_SIZE / (8*1024)))
-#define TEST_ROM_MAX_FILE_SIZE   (16*1024)
+#define TEST_ROM_MAX_FILE_SIZE   CRT_BUFFER_SIZE
 
 static bool test_too_large(FILINFO *info) {
 
@@ -163,18 +163,14 @@ static bool test_launch(const char *file_name) {
 
    switch (file_type) {
 
-      case FILE_CRT: {
-         FileReader fr(file_name);
-         return run_cart(fr, file_name) == 0;
-      }
+      case FILE_CRT:
+         return sd_run_crt(file_name);
 
       case FILE_ROM: {
-         if (!file_open(&test_file, file_name, FA_READ))
-            return false;
-         memset(PRG_BUF, 0xFF, 16*1024 + 1);
-         uint32_t len = file_read(&test_file, PRG_BUF, 16*1024 + 1);
-         file_close(&test_file);
-         return run_rom(PRG_BUF, len) == ROM_OK;
+         bool started;
+         if (sd_run_banked_rom(file_name, &started))
+            return started;
+         return sd_run_rom(file_name) == ROM_OK;
       }
 
       case FILE_PRG:

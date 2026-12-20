@@ -50,10 +50,22 @@ The settings are saved in the configuration file as soon as they are changed.
 | Extension | Type | Action |
 |---|---|---|
 | `.crt` | Cartridge image | Run (see the supported types below) |
-| `.rom`, `.bin` | Raw ROM image | Run: "CBM80" at `$8004` → 8K or 16K cartridge, otherwise Ultimax (4K/8K images mirrored). C128 cartridges are not supported |
+| `.rom`, `.bin` | Raw ROM image | Run: "CBM80" at `$8004` → 8K or 16K cartridge, otherwise Ultimax (4K/8K images mirrored). Larger images with 8K banks: see below. C128 cartridges are not supported |
 | `.prg`, `.p00` | Program | Load and run, transferred by the launcher |
 | `.d64`, `.d71`, `.d81` | Disk image | Browse, load a program |
 | `.t64` | Tape image | Browse, load a program |
+
+A raw image has no information about the cartridge type. Images with 8K banks
+are recognized from the bank with "CBM80" at `$8004`,
+which must also have a write to `$DE00`:
+
+| "CBM80" in | Size | Started as |
+|---|---|---|
+| First bank | 24K-1M, multiple of 8K | Magic Desk |
+| Last bank | 16K, 32K, 64K | Hucky (RGCD with the banks in reverse order) |
+
+This is a guess: other cartridges (e.g. RGCD, Ocean) can look like a Magic Desk
+and not start. Use a CRT file for them.
 
 ## Supported cartridge types
 

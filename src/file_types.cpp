@@ -22,6 +22,7 @@
 
 #include "ff.h"
 #include "file_types.h"
+#include "RawRomReader.h"
 
 //#include "t64.h"
 //#include "d64.h"
@@ -115,7 +116,7 @@ uint8_t get_file_type(FILINFO *info) {
       } else if (compare_extension(filename, "ROM") ||
          compare_extension(filename, "BIN")) {
 
-         if (info->fsize <= 64*1024)
+         if (info->fsize <= RAW_ROM_MAX_SIZE)
              return FILE_ROM;
 
       } else if (compare_extension(filename, "TXT") ||
