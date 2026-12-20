@@ -20,7 +20,7 @@ TYPES = {
 }
 
 # types supported by GOCart.64
-SUPPORTED = {0, 3, 4, 5, 7, 8, 10, 11, 12, 13, 15, 16, 17, 18, 19, 21, 32, 43, 57, 60, 85}
+SUPPORTED = {0, 1, 3, 4, 5, 7, 8, 10, 11, 12, 13, 15, 16, 17, 18, 19, 21, 32, 43, 57, 60, 85}
 
 def crt_info(path):
     with open(path, 'rb') as f:

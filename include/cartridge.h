@@ -107,6 +107,7 @@ void run_cart_rex_utility(void);
 void run_cart_epyx(void);
 void run_cart_final_i(void);
 void run_cart_final_iii(void);
+void run_cart_action_replay(void);
 void run_cart_c64gs(void);
 void run_cart_warp_speed(void);
 void run_cart_comal80(void);
