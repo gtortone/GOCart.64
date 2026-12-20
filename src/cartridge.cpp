@@ -549,6 +549,17 @@ uint8_t run_cart(IDataReader &r, const char *file_name) {
          multicore_fifo_push_blocking((uint32_t)&args);
          break;
 
+      case 20:
+         // Super Snapshot 5 (20): 4 (or 8) banks of 16K, then the 32K RAM
+         args.crt_buf = crt_buf;
+         args.crt_banks = crt_banks;
+         args.bank_mask = cart_bank_mask(((uint32_t)crt->getLastBank() + 1) * 8*1024) & 0x07;
+         printf("cart: Super Snapshot 5\n");
+         freezer_active = true;
+         multicore_launch_core1(run_cart_super_snapshot);
+         multicore_fifo_push_blocking((uint32_t)&args);
+         break;
+
       case 21:
          // Comal-80 (21)
          args.crt_banks = crt_banks;
@@ -1970,6 +1981,62 @@ CART_FUNC void __time_critical_func(run_cart_final_iii)(void) {
 //
 
 /*
+ * Freezer button with NMI and IRQ (Action Replay, Super Snapshot 5)
+ *
+ * Both lines go low until the 6510 takes one of the interrupts (3 writes in a
+ * row, see FinalIIICart), then the cartridge goes to the Ultimax mode. The IRQ
+ * is for the programs that keep the NMI line low. No timeout: BRK, NMI and IRQ
+ * all read a vector of the cartridge.
+ */
+struct FreezerIrqNmi {
+
+   bool lines_low;         // NMI and IRQ held low by the freezer
+   bool freeze;            // button pressed, interrupt not taken yet
+   uint32_t writes;        // consecutive write cycles
+
+   CART_METHOD void set_lines(bool low) {
+      lines_low = low;
+      c64_nmi_set(low);
+      c64_irq_set(low);
+   }
+
+   // end of the freeze, from a register of the cartridge
+   CART_METHOD void freeze_end(void) {
+      if (!freeze)
+         set_lines(false);
+   }
+
+   // every cycle: true when the interrupt has been taken, the vector is read
+   // in the next cycle
+   CART_METHOD bool freeze_cycle(uint32_t control) {
+
+      if (!freeze) {
+         if (freeze_req) {
+            freeze_req = false;
+            if (!lines_low) {
+               set_lines(true);
+               freeze = true;
+               writes = 0;
+            }
+         }
+         return false;
+      }
+
+      if (control & RW_MASK) {
+         writes = 0;
+         return false;
+      }
+
+      if (++writes < 3)
+         return false;
+      freeze = false;
+      return true;
+   }
+};
+
+//
+
+/*
  * Action Replay 4.2, 5, 6 (1)
  *
  * 4 banks of 8K, 8K RAM, starts in 8K mode with bank 0
@@ -1981,17 +2048,14 @@ CART_FUNC void __time_critical_func(run_cart_final_iii)(void) {
  * $DF00-$DFFF: last page of the ROM bank or of the RAM
  * ROMH: the same 8K bank of ROML, always ROM
  *
- * Freezer button: NMI and IRQ go low until the 6510 takes one of them (see
- * FinalIIICart: 3 writes in a row), then Ultimax mode with bank 0. The IRQ is
- * for the programs that keep the NMI line low. No timeout: BRK, NMI and IRQ
- * all read a vector of the cartridge.
+ * Freezer button: see FreezerIrqNmi, then Ultimax mode with bank 0
  */
 // after a freeze, at ROML and $DF00: 0 the ROM (Kung Fu Flash), 1 the RAM (VICE)
 #ifndef AR_FREEZE_RAM
 #define AR_FREEZE_RAM         0
 #endif
 
-struct ActionReplayCart {
+struct ActionReplayCart : FreezerIrqNmi {
 
    static constexpr uint32_t COMMIT_SEL = IO1_MASK | IO2_MASK | ROML_MASK;
 
@@ -2002,9 +2066,6 @@ struct ActionReplayCart {
    uint32_t sel_mask;      // lines answered: IO2 and the ROM ones, 0: disabled
    bool ultimax;
    bool active;            // false: disabled (bit 2)
-   bool lines_low;         // NMI and IRQ held low by the freezer
-   bool freeze;            // button pressed, interrupt not taken yet
-   uint32_t writes;        // consecutive write cycles
 
    CART_METHOD bool cpu_read(uint32_t control, uint8_t &data) {
       uint32_t sel = ROM_SEL(control, sel_mask);
@@ -2012,12 +2073,6 @@ struct ActionReplayCart {
          return false;
       data = ((sel & ROMH_MASK) ? rom_ptr : low_ptr)[bus_addr(control) & 0x1FFF];
       return true;
-   }
-
-   CART_METHOD void set_lines(bool low) {
-      lines_low = low;
-      c64_nmi_set(low);
-      c64_irq_set(low);
    }
 
    CART_METHOD void commit(uint32_t control) {
@@ -2034,8 +2089,8 @@ struct ActionReplayCart {
          return;
       }
 
-      if ((data & 0x40) && !freeze)
-         set_lines(false);
+      if (data & 0x40)
+         freeze_end();
 
       if (data & 0x04) {
          c64_set_exrom_game(1, 1);     // none
@@ -2069,32 +2124,13 @@ struct ActionReplayCart {
 
    // every cycle, after commit()
    CART_METHOD void cycle(uint32_t control) {
-
-      if (!freeze) {
-         if (freeze_req) {
-            freeze_req = false;
-            if (!lines_low) {
-               set_lines(true);
-               freeze = true;
-               writes = 0;
-            }
-         }
-         return;
-      }
-
-      if (control & RW_MASK) {
-         writes = 0;
-         return;
-      }
-
-      if (++writes == 3) {
+      if (freeze_cycle(control)) {
          c64_set_exrom_game(1, 0);     // Ultimax
          rom_ptr = banks[0];
          low_ptr = AR_FREEZE_RAM ? ram : rom_ptr;
          sel_mask = IO2_MASK | ROM_MASK_ULTIMAX;
          ultimax = true;
          active = true;
-         freeze = false;
       }
    }
 
@@ -2108,8 +2144,120 @@ struct ActionReplayCart {
 CART_FUNC void __time_critical_func(run_cart_action_replay)(void) {
 
    core1_args_t *p = (core1_args_t*) multicore_fifo_pop_blocking();
-   ActionReplayCart cart = { p->crt_banks, p->crt_buf + 4 * 16*1024, p->crt_buf, p->crt_buf,
-                             IO2_MASK | ROM_MASK_8K, false, true, false, false, 0 };
+   ActionReplayCart cart = { { false, false, 0 },
+                             p->crt_banks, p->crt_buf + 4 * 16*1024, p->crt_buf, p->crt_buf,
+                             IO2_MASK | ROM_MASK_8K, false, true };
+
+   c64_reset();
+   /* uint32_t irqstatus = */ save_and_disable_interrupts();
+
+   c64_bus_loop(cart);
+}
+
+//
+
+/*
+ * Super Snapshot 5 (20)
+ *
+ * 4 banks of 16K (up to 8), 32K RAM in 4 banks of 8K, starts in Ultimax mode
+ * with bank 0
+ * $DE00-$DEFF write (the address is not decoded):
+ *   bit 0 = 1 GAME high and end of the freeze (NMI and IRQ released),
+ *   bit 1 = 1 EXROM low; 0: EXROM high and the RAM instead of the ROM at ROML,
+ *   bit 3 = 1 ROM and register disabled until the next freeze or reset,
+ *   bit 2, 4 = ROM and RAM bank, bit 5 = ROM bank (128K ROM)
+ * $DE00-$DEFF read: page $1E of the ROM bank
+ * $DF00-$DFFF: not used
+ *
+ * Freezer button: see FreezerIrqNmi, then Ultimax mode with ROM and RAM bank 0
+ */
+struct SuperSnapshotCart : FreezerIrqNmi {
+
+   static constexpr uint32_t COMMIT_SEL = IO1_MASK | ROML_MASK;
+
+   uint8_t **banks;
+   uint8_t *ram;
+   uint32_t bank_mask;
+   uint8_t *rom_ptr;       // 16K bank: ROMH is the second half
+   uint8_t *low_ptr;       // at ROML: the first half of the bank, or the RAM
+   uint32_t sel_mask;      // lines answered: IO1 and the ROM ones, 0: disabled
+   bool ultimax;
+   bool ram_on;            // RAM at ROML
+
+   CART_METHOD bool cpu_read(uint32_t control, uint8_t &data) {
+      uint32_t sel = ROM_SEL(control, sel_mask);
+      if (!sel)
+         return false;
+      uint32_t addr = bus_addr(control);
+      // ROMH: $2000-$3FFF of the bank, $DExx: $1Exx
+      data = (sel & ROML_MASK) ? low_ptr[addr & 0x1FFF] : rom_ptr[addr & 0x3FFF];
+      return true;
+   }
+
+   CART_METHOD void commit(uint32_t control) {
+
+      if ((control & RW_MASK) || !sel_mask)
+         return;
+
+      uint8_t data = bus_data(control);
+
+      if (control & IO1_MASK) {
+         // ROML (selected by a write in Ultimax mode only)
+         if (ram_on)
+            low_ptr[bus_addr(control) & 0x1FFF] = data;
+         return;
+      }
+
+      bool exrom = !(data & 0x02);
+      bool game = data & 0x01;
+      uint32_t bank = ((data >> 2) & 0x01) | ((data >> 3) & 0x06);
+
+      if (game)
+         freeze_end();
+
+      rom_ptr = banks[bank & bank_mask];
+      ram_on = exrom;
+      low_ptr = ram_on ? ram + (bank & 0x03) * 8*1024 : rom_ptr;
+      c64_set_exrom_game(exrom, game);
+      sel_mask = (data & 0x08) ? 0 : IO1_MASK | rom_mask_of(exrom, game);
+      ultimax = exrom && !game && sel_mask;
+   }
+
+   // the mode takes effect during the write cycle (see early_commit in
+   // c64_bus.h), the banks change at the end of the cycle
+   CART_METHOD void early_commit(uint32_t control) {
+      if (!(control & IO1_MASK) && sel_mask) {
+         uint8_t data = bus_data(control);
+         c64_set_exrom_game(!(data & 0x02), data & 0x01);
+      }
+   }
+
+   // every cycle, after commit()
+   CART_METHOD void cycle(uint32_t control) {
+      if (freeze_cycle(control)) {
+         c64_set_exrom_game(1, 0);     // Ultimax
+         rom_ptr = banks[0];
+         low_ptr = ram;
+         ram_on = true;
+         sel_mask = IO1_MASK | ROM_MASK_ULTIMAX;
+         ultimax = true;
+      }
+   }
+
+   CART_METHOD bool vic_enabled(void) { return ultimax; }
+
+   CART_METHOD uint8_t vic_read(uint32_t addr) {
+      return rom_ptr[addr & 0x3FFF];
+   }
+};
+
+CART_FUNC void __time_critical_func(run_cart_super_snapshot)(void) {
+
+   core1_args_t *p = (core1_args_t*) multicore_fifo_pop_blocking();
+   uint8_t *ram = p->crt_buf + 8 * 16*1024;
+   SuperSnapshotCart cart = { { false, false, 0 },
+                              p->crt_banks, ram, p->bank_mask, p->crt_buf, ram,
+                              IO1_MASK | ROM_MASK_ULTIMAX, true, true };
 
    c64_reset();
    /* uint32_t irqstatus = */ save_and_disable_interrupts();

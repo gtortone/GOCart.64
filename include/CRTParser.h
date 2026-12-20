@@ -166,6 +166,10 @@ private:
       } else if(type == 11 || type == 13 || type == 16 || type == 21 || type == 3) {
          // Westermann, Final Cartridge I and III, Warp Speed, Comal-80: 16K mode
          exrom = game = 0;
+      } else if(type == 20) {
+         // Super Snapshot 5: starts in Ultimax mode
+         exrom = 1;
+         game = 0;
       } else if(type == 85) {
          // Magic Desk 16: always starts in 16K mode
          exrom = game = 0;
