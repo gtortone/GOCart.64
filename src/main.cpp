@@ -3,7 +3,6 @@
 #include "pico/stdlib.h"
 
 #include "board.h"
-#include "i2c_handler.h"
 #include "c64_interface.h"
 #include "filesystem.h"
 #include "cartridge.h"
@@ -27,10 +26,6 @@ int main(void) {
       printf("E: SD mount failed\n");
    else
       config_load();    // directory of the last launched file
-
-   // setup I2C irq handler
-   i2c_slave_init(i2c0, I2C_ADDR, &i2c_slave_handler);
-   i2c_init_regspace();
 
    sleep_ms(500);
 

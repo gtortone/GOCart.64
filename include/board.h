@@ -2,7 +2,6 @@
 #define BOARD_H_
 
 #include "hardware/structs/sio.h"
-#include <hardware/i2c.h>
 
 #define PINROMADDR   GC_ADDR0_PIN
 #define ADDRWIDTH    16
@@ -35,13 +34,6 @@
 #define SD_MISO      GC_SD_SPI_RX_PIN
 #define SD_CS        GC_SD_SPI_CSN_PIN
 #define SD_SPEED     15 * 1000 * 1000
-
-// I2C pins
-#define I2C_PORT     i2c_get_instance(GC_EXT_I2C)
-#define I2C_ADDR     0x50
-#define I2C_SDA      GC_EXT_I2C_SDA_PIN 
-#define I2C_SCL      GC_EXT_I2C_SCL_PIN
-#define I2C_BAUDRATE 400000
 
 // SPI pins
 #define SPI_PORT     spi_get_instance(GC_EXT_SPI)
@@ -90,10 +82,6 @@
 
 #define FLASH_AREA_SIZE    1024 * 1024     // 1 MB
 #define FLASH_AREA_OFFSET  PICO_FLASH_SIZE_BYTES - FLASH_AREA_SIZE
-
-#define I2C_MAX_PAYLOAD 1000
-#define I2C_RX_BUF_SIZE (I2C_MAX_PAYLOAD * 2)
-#define I2C_TX_BUF_SIZE (I2C_MAX_PAYLOAD * 2)
 
 #define SYST_CSR (*(volatile uint32_t*)0xE000E010)
 #define SYST_RVR (*(volatile uint32_t*)0xE000E014)

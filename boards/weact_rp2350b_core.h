@@ -46,11 +46,6 @@ pico_board_cmake_set_default(PICO_RP2350_A2_SUPPORTED, 1)
 #define GC_EXT_SPI_SCK_PIN    42
 #define GC_EXT_SPI_TX_PIN     43
 
-//------------- I2C0 -------------//
-#define GC_EXT_I2C            0
-#define GC_EXT_I2C_SCL_PIN    41
-#define GC_EXT_I2C_SDA_PIN    40
-
 //------ cartridge interface -----//
 // A0-A15, R/W, ROML, ROMH, IO1, IO2, PHI2, BA, D0-D7: 31 consecutive GPIOs in
 // this order (reu_bus.pio, dma_bus.pio), all in the low GPIO bank
@@ -97,8 +92,8 @@ pico_board_cmake_set_default(PICO_RP2350_A2_SUPPORTED, 1)
 #define GC_BUTTON1_PIN        46
 
 //------------ debug ------------//
-// UART1 on the free pins of the EXT SPI header (GPIO 40/41 are used by the
-// I2C slave): GPIO 42/43 have UART1 TX/RX as auxiliary function (RP2350)
+// debug builds only: UART1 on the SCK and TX pins of the EXT SPI header
+// (GPIO 42/43 have UART1 TX/RX as auxiliary function on the RP2350)
 #define GC_DBG_UART_ID        1
 #define GC_DBG_UART_TX_PIN    42
 #define GC_DBG_UART_RX_PIN    43

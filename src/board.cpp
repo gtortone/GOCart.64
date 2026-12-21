@@ -36,16 +36,6 @@ void board_setup(void) {
    sleep_ms(500);
 #endif
 
-   gpio_init(I2C_SDA);
-   gpio_set_function(I2C_SDA, GPIO_FUNC_I2C);
-   gpio_disable_pulls(I2C_SDA);
-
-   gpio_init(I2C_SCL);
-   gpio_set_function(I2C_SCL, GPIO_FUNC_I2C);
-   gpio_disable_pulls(I2C_SCL);
-
-   i2c_init(I2C_PORT, I2C_BAUDRATE);
-
    gpio_init(PHI2);
    gpio_disable_pulls(PHI2);
    gpio_set_dir(PHI2, GPIO_IN);

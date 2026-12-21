@@ -25,7 +25,6 @@ and uses its C64 launcher.
 - Clean start: C64 RAM, VIC-II and SID cleared before every launch
 - The menu starts from the directory of the last launched file
 - Debug shell (USB and UART) with diagnostic tools
-- I2C slave interface for an external controller
 
 ## Menu keys
 
@@ -245,8 +244,7 @@ The other ones:
 | GAME, EXROM | 44, 45 |
 | SD card (SPI0): SCK, TX, RX, CS | 34, 35, 36, 37 |
 | EXT header (SPI1): RX, CS, SCK, TX | 40, 41, 42, 43 |
-| I2C0 slave: SDA, SCL | 40, 41 |
-| Debug UART1: TX, RX | 42, 43 |
+| Debug UART1 (debug builds): TX, RX | 42, 43 |
 | Button 1 (freezer), to GND | 46 |
 
 ## Building
@@ -323,13 +321,6 @@ on UART1 (GPIO 42 TX, 43 RX).
 | `freeze` | Freezer button of the running cartridge (Action Replay, Final Cartridge III, Super Snapshot 5) |
 | `cputrace ...` | EasyFlash CPU trace (`EF_DEBUG_CPU_TRACE` in `include/bus_diag.h`): every bus cycle recorded, with triggers on addresses, JAM and BRK |
 | `info` | Memory usage |
-
-## I2C interface
-
-GOCart.64 is an I2C slave (address `0x50`, 400 kHz, GPIO 40/41) for an
-external controller. Frames start with `0xAA` and end with a CRC-16 (CCITT).
-Commands: ping, read/write register, read/write cartridge buffer location,
-write cartridge buffer, set LED.
 
 ## Utilities
 
