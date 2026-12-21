@@ -231,7 +231,7 @@ def main(argv=None, spi=None):
     parser.add_argument("file", nargs="?", help="CRT file")
     parser.add_argument("--url", default="ftdi://ftdi:2232h/1", help="pyftdi URL (default: %(default)s)")
     parser.add_argument("--freq", type=float, default=10e6,
-                        help="SCK in Hz, max 10 MHz (default: %(default).0f), the FTDI has 30 MHz / n")
+                        help="SCK in Hz, max 16 MHz (default: %(default).0f), the FTDI has 30 MHz / n")
     parser.add_argument("--name", help="file name on the SD card")
     parser.add_argument("--no-start", action="store_true", help="only store the file")
     parser.add_argument("--status", action="store_true", help="show the status of GOCart.64")

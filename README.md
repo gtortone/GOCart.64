@@ -326,7 +326,7 @@ link and the shell is on USB only.
 
 ## SPI link
 
-GOCart.64 is an SPI slave (EXT header, mode 3, 10 MHz max, 3.3 V) for an external
+GOCart.64 is an SPI slave (EXT header, mode 3, 16 MHz max, 3.3 V) for an external
 controller, that sends a CRT file: the file is stored in `/REMOTE` on the SD card
 and started. The protocol is described in [docs/spi_protocol.md](docs/spi_protocol.md).
 It is always enabled in the release builds, in the debug ones with `-DEXT_SPI=ON`.

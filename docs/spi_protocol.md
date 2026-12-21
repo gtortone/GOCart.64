@@ -47,15 +47,16 @@ RX is the data input of the slave.
 |---|---|
 | Mode | 3 (CPOL = 1, CPHA = 1) |
 | Bit order | MSB first |
-| SCK | 10 MHz max |
+| SCK | 16 MHz max |
 | CS low to first SCK edge | 1 us min |
 | Last SCK edge to CS high | 1 us min |
 | CS high between two transactions | 20 us min |
 
 Mode 3 is required to keep CS low for a whole frame: with CPHA = 0 the SPI slave
 of the RP2350 needs a CS pulse after every byte. The maximum SCK is
-`clk_peri` / 12 = 10.4 MHz: `clk_peri` is set to 125 MHz in `board_setup()` (the
-Pico SDK default is 48 MHz, only 4 MHz for SCK).
+`clk_peri` / 12 = 20.8 MHz: `clk_peri` is set to 250 MHz in `board_setup()` (the
+Pico SDK default is 48 MHz, only 4 MHz for SCK). 16 MHz is the highest frequency
+tested, with a Meatloaf on an ESP32-S3.
 
 ## 2. Transactions
 
@@ -256,7 +257,7 @@ In state `ERROR` the code is the reason of the failure and is kept until the nex
 | Master | No data from the network | `STATUS` at least every 2 s |
 | Slave | No valid request for 10 s in `RECEIVING` | Partial file deleted, `ERROR` with `ERR_TIMEOUT` |
 
-A file of 1 MB needs about 2050 transactions of 0.42 ms: 0.9 s at 10 MHz, plus the
+A file of 1 MB needs about 2050 transactions of 0.26 ms: 0.5 s at 16 MHz, plus the
 SD card writes and the network. The slave writes 4 blocks at a time on the SD card:
 it receives one more request during the write, the next ones are lost until the
 write ends.
