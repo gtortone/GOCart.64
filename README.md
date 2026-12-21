@@ -25,6 +25,7 @@ and uses its C64 launcher.
 - Clean start: C64 RAM, VIC-II and SID cleared before every launch
 - The menu starts from the directory of the last launched file
 - Debug shell (USB and UART) with diagnostic tools
+- SPI link: an external controller can send a CRT file and start it
 
 ## Menu keys
 
@@ -243,8 +244,8 @@ The other ones:
 | DMA | 38 |
 | GAME, EXROM | 44, 45 |
 | SD card (SPI0): SCK, TX, RX, CS | 34, 35, 36, 37 |
-| EXT header (SPI1): RX, CS, SCK, TX | 40, 41, 42, 43 |
-| Debug UART1 (debug builds): TX, RX | 42, 43 |
+| EXT header (SPI1 slave): RX, CS, SCK, TX | 40, 41, 42, 43 |
+| Debug UART1 (debug builds without `EXT_SPI`): TX, RX | 42, 43 |
 | Button 1 (freezer), to GND | 46 |
 
 ## Building
@@ -304,7 +305,8 @@ program build/debug/GOCart.64.img.bin 0x10000000 verify reset
 ## Debug shell
 
 Debug builds (`-DDEBUG=ON`) have a command shell on the USB serial port and
-on UART1 (GPIO 42 TX, 43 RX).
+on UART1 (GPIO 42 TX, 43 RX). With `-DEXT_SPI=ON` these pins are used by the SPI
+link and the shell is on USB only.
 
 | Command | Description |
 |---|---|
@@ -322,6 +324,17 @@ on UART1 (GPIO 42 TX, 43 RX).
 | `cputrace ...` | EasyFlash CPU trace (`EF_DEBUG_CPU_TRACE` in `include/bus_diag.h`): every bus cycle recorded, with triggers on addresses, JAM and BRK |
 | `info` | Memory usage |
 
+## SPI link
+
+GOCart.64 is an SPI slave (EXT header, mode 3, 10 MHz max, 3.3 V) for an external
+controller, that sends a CRT file: the file is stored in `/REMOTE` on the SD card
+and started. The protocol is described in [docs/spi_protocol.md](docs/spi_protocol.md).
+It is always enabled in the release builds, in the debug ones with `-DEXT_SPI=ON`.
+
+`utils/spi_send.py` sends a file from a PC with an FTDI adapter (FT232H, FT2232H
+or FT4232H, with [pyftdi](https://github.com/eblot/pyftdi)); the wiring is in the
+script.
+
 ## Utilities
 
 | Script | Description |
@@ -335,6 +348,7 @@ on UART1 (GPIO 42 TX, 43 RX).
 | `utils/mkcart_readtest.py`, `utils/mkcart_copytest.py` | EasyFlash ROM read test CRTs |
 | `utils/mkcart_streamtest.py` | EF3 USB transfer test CRT (with the VIC-II stealing the bus) |
 | `utils/mkprg_reutest.py` | REU test PRG (all the transfer types, with badlines and sprites) |
+| `utils/spi_send.py` | Send a CRT file with the SPI link (FTDI adapter) |
 | `utils/crt_scan.py` | List the hardware type of every CRT file in a directory tree |
 | `utils/ef_repack.py` | Split large EasyLoader EasyFlash compilations into smaller CRT files |
 
@@ -352,6 +366,7 @@ on UART1 (GPIO 42 TX, 43 RX).
 | `include/CRTParser.h` | CRT parser |
 | `src/psram.cpp` | PSRAM detection and setup |
 | `src/menu*.cpp` | Menu, SD card, D64 and T64 browsing |
+| `src/ext_link.cpp`, `src/ext_spi.cpp` | SPI link: protocol, SPI slave |
 | `src/shell.cpp` | Debug shell |
 | `launcher/` | C64 launcher (cc65), from Kung Fu Flash |
 | `boards/` | Board definitions |

@@ -35,12 +35,12 @@
 #define SD_CS        GC_SD_SPI_CSN_PIN
 #define SD_SPEED     15 * 1000 * 1000
 
-// SPI pins
-#define SPI_PORT     spi_get_instance(GC_EXT_SPI)
-#define SPI_MISO     GC_EXT_SPI_RX_PIN
-#define SPI_CS       GC_EXT_SPI_CSN_PIN
-#define SPI_CLK      GC_EXT_SPI_SCK_PIN
-#define SPI_MOSI     GC_EXT_SPI_TX_PIN
+// EXT header: SPI slave (see ext_spi.h), RX is the data input
+#define EXT_SPI_PORT SPI_INSTANCE(GC_EXT_SPI)
+#define EXT_SPI_RX   GC_EXT_SPI_RX_PIN
+#define EXT_SPI_CS   GC_EXT_SPI_CSN_PIN
+#define EXT_SPI_SCK  GC_EXT_SPI_SCK_PIN
+#define EXT_SPI_TX   GC_EXT_SPI_TX_PIN
 
 #ifdef DEBUG
    #define UART_ID   uart_get_instance(GC_DBG_UART_ID)

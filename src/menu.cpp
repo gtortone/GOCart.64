@@ -28,6 +28,7 @@
 #include "cartridge.h"
 #include "reu.h"
 #include "config.h"
+#include "ext_spi.h"
 
 //
 const MENU *menu;
@@ -60,6 +61,11 @@ void menu_loop(void) {
          if (!launcher_running())
             return;
 #endif
+
+         // a CRT received from the external controller has been started (or
+         // the launcher has been started again): leave the menu
+         if (ext_spi_poll())
+            return;
 
          /*
          if (usb_gotc()) {

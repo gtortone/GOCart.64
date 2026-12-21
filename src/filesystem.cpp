@@ -38,6 +38,10 @@ bool filesystem_unmount(void) {
    return res == FR_OK;
 }
 
+bool filesystem_mounted(void) {
+   return fs.fs_type != 0;
+}
+
 // mount again, the card may have been changed
 bool filesystem_remount(void) {
 

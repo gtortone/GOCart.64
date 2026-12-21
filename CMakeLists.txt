@@ -23,6 +23,10 @@ set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wall")
 
 option(DEBUG "Enable shell and debug prints on UART" OFF)
 
+# SPI slave on the EXT header (docs/spi_protocol.md): always in the release
+# builds. In the debug ones it is an option, the debug UART is on the same pins
+option(EXT_SPI "Debug build: SPI on the EXT header, shell on USB only" OFF)
+
 # Initialize the SDK
 pico_sdk_init()
 
@@ -55,11 +59,23 @@ add_executable(${PROJECT} ${SOURCES} ${HEADERS})
 
 if(DEBUG)
    add_compile_definitions(DEBUG)
-   target_link_libraries(${PROJECT} pico_stdio_uart)
-   # enable uart output
    pico_enable_stdio_usb(${PROJECT} 1)
-   pico_enable_stdio_uart(${PROJECT} 1)
+   if(NOT EXT_SPI)
+      # enable uart output
+      target_link_libraries(${PROJECT} pico_stdio_uart)
+      pico_enable_stdio_uart(${PROJECT} 1)
+   else()
+      pico_enable_stdio_uart(${PROJECT} 0)
+   endif()
 endif()
+
+if(EXT_SPI OR NOT DEBUG)
+   target_compile_definitions(${PROJECT} PRIVATE EXT_SPI)
+endif()
+
+# malloc() returns NULL when the memory is not available, no panic: FatFs asks
+# for up to 32K to clear a new directory cluster, then tries with less memory
+target_compile_definitions(${PROJECT} PRIVATE PICO_MALLOC_PANIC=0)
 
 pico_generate_pio_header(${PROJECT} ${PIO})
 
@@ -69,6 +85,8 @@ target_link_libraries(${PROJECT}
    pico_stdlib 
    pico_multicore
    hardware_flash
+   hardware_dma
+   hardware_spi
    hardware_pio
    no-OS-FatFS-SD-SDIO-SPI-RPi-Pico
 )

@@ -10,11 +10,13 @@
 #include "shell.h"
 #include "config.h"
 #include "psram.h"
+#include "ext_spi.h"
 
 int main(void) {
    
    board_setup();
    psram_init();
+   ext_spi_init();
 
    c64_set_exrom_game(1, 1);         // <no cartridge>
    c64_hold_reset();
@@ -34,22 +36,21 @@ int main(void) {
 #endif
 
    run_launcher();
-   menu_loop();
 
-#ifdef DEBUG
-   while(true) {
-
-      while(!launcher_running()) {
-         poll_shell();   // keep shell running after menu_loop()
-         cart_poll();    // serve the running cartridge (EAPI)
-      }
-   }
-#else
    // core1 is serving the cartridge: main() must never return
    // (exit() ends in a breakpoint loop -> HardFault without a debugger)
-   while(true)
-      cart_poll();      // serve the running cartridge (EAPI)
+   while(true) {
+
+      menu_loop();      // returns when the launcher has been stopped
+
+      while(!launcher_running()) {
+#ifdef DEBUG
+         poll_shell();   // keep shell running after menu_loop()
 #endif
+         cart_poll();    // serve the running cartridge (EAPI)
+         ext_spi_poll(); // CRT from the external controller
+      }
+   }
 
    return 0;
 }

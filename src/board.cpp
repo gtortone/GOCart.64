@@ -23,6 +23,13 @@ void board_setup(void) {
    //sleep_ms(300);
    //set_sys_clock_khz(330000, true);
 
+   // peripheral clock (SPI, UART): 125 MHz from the system clock. The SPI
+   // slave accepts SCK up to clk_peri / 12 (10.4 MHz, 4 MHz with the default
+   // 48 MHz)
+   clock_configure(clk_peri, 0,
+                   CLOCKS_CLK_PERI_CTRL_AUXSRC_VALUE_CLK_SYS,
+                   250 * MHZ, 125 * MHZ);
+
 #ifdef DEBUG
    #ifdef PICO_UART_CONSOLE
       // TX only when UART_RX is -1 (the shell input is on USB)

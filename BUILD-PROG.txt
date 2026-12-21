@@ -16,6 +16,10 @@ cmake -B build/debug -DPICO_BOARD=weact_rp2350b_core_psram_cs47 -DDEBUG=ON
 cmake -B build/release -DPICO_BOARD=weact_rp2350b_core_psram_cs0
 cmake -B build/debug -DPICO_BOARD=weact_rp2350b_core_psram_cs0 -DDEBUG=ON
 
+  debug build with the SPI link (docs/spi_protocol.md): shell on USB only, no UART:
+
+cmake -B build/debug -DPICO_BOARD=weact_rp2350b_core_psram_cs47 -DDEBUG=ON -DEXT_SPI=ON
+
 openocd
 -------
 
