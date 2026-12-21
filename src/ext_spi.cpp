@@ -110,15 +110,20 @@ bool ext_spi_poll(void) {
          ext_link_request(rx_frame);
    }
 
+   // ready for the next request before the slow operations: the DMA receives it
+   // while the blocks are written on the SD card. While CS is low the SPI would
+   // start in the middle of a frame
+   if (!armed) {
+      if (!cs_high())
+         return false;
+      arm();
+   }
+
    EXT_EVENT event = ext_link_poll();
 
    // new response: prepared again, if the master is not reading the old one
    // (it gets the new one after this transaction)
-   if (event != EXT_NONE && rx_count() == 0)
-      armed = false;
-
-   // while CS is low the SPI would start in the middle of a frame
-   if (!armed && cs_high())
+   if (event != EXT_NONE && rx_count() == 0 && cs_high())
       arm();
 
    return event == EXT_STARTED;

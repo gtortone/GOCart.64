@@ -29,7 +29,8 @@ bool ext_link_request(const uint8_t *frame);
 // build the response (EXT_RESPONSE_SIZE bytes)
 void ext_link_response(uint8_t *frame);
 
-// timeout of the transfer, start of the cartridge received
+// slow operations: write of the blocks received, start of the cartridge. To be
+// called when the next request can already be received. Timeout of the transfer
 EXT_EVENT ext_link_poll(void);
 
 #endif

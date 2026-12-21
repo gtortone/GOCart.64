@@ -165,11 +165,15 @@ the last one that can be shorter: after a shorter block only `END` is accepted.
 
 | `offset` | Action |
 |---|---|
-| = `next_offset` | Data written, `next_offset` increased by `length` |
+| = `next_offset` | Data accepted, `next_offset` increased by `length` |
 | < `next_offset` | Repetition, ignored |
 | > `next_offset` | A previous block is missing, ignored |
 
 The last two cases are not errors: the master continues from `next_offset`.
+
+The data can be written on the SD card later: an SD error (`ERR_SD`,
+`ERR_SD_FULL`) can be reported some requests after the block, at the latest after
+`END`.
 
 The first block must start with the CRT signature (`C64 CARTRIDGE` and three
 spaces), else the transfer ends with `ERR_NOT_CRT`: this also catches an HTML
@@ -253,10 +257,9 @@ In state `ERROR` the code is the reason of the failure and is kept until the nex
 | Slave | No valid request for 10 s in `RECEIVING` | Partial file deleted, `ERROR` with `ERR_TIMEOUT` |
 
 A file of 1 MB needs about 2050 transactions of 0.42 ms: 0.9 s at 10 MHz, plus the
-SD card writes and the network. The slave writes every block on the SD card before
-it is ready again: a master that does not wait has about one transaction without
-answer for every block. Measured with `utils/spi_send.py`: 8.3 s for 1 MB, start of
-the cartridge included.
+SD card writes and the network. The slave writes 4 blocks at a time on the SD card:
+it receives one more request during the write, the next ones are lost until the
+write ends.
 
 ## 9. Master algorithm
 

@@ -41,6 +41,10 @@ static_assert(RESPONSE_CRC_OFFSET + 4 == EXT_RESPONSE_SIZE, "response layout");
 #define TRANSFER_TIMEOUT_US   10000000
 #define START_DELAY_US        500000   // max wait for the master to read STARTING
 
+// blocks collected in RAM and written on the SD card together: a write of more
+// sectors takes little more than one of a single sector
+#define WRITE_BLOCKS          4
+
 #define CRT_SIGNATURE         "C64 CARTRIDGE   "
 #define CRT_SIGNATURE_LEN     16
 
@@ -91,6 +95,10 @@ static uint32_t declared_size;         // 0: not known
 static uint32_t file_crc;
 static bool last_block;                // a block shorter than 512 was received
 static bool start_requested;
+
+// blocks received (next_offset includes them) and not written yet
+static uint8_t write_buf[WRITE_BLOCKS * PAYLOAD_SIZE] __attribute__((aligned(4)));
+static uint32_t write_len;
 
 static uint32_t begin_time;
 static uint32_t request_time;          // last valid request
@@ -155,6 +163,7 @@ static FRESULT close_file(void) {
 }
 
 static void discard_file(void) {
+   write_len = 0;
    if (!file_is_open)
       return;
    close_file();
@@ -167,6 +176,27 @@ static void fail(uint8_t code) {
    discard_file();
    state = ST_ERROR;
    error = code;
+}
+
+// write the collected blocks, on error the transfer fails
+static bool flush_blocks(void) {
+
+   if (!write_len)
+      return true;
+
+   UINT written;
+   FRESULT res = f_write(&file, write_buf, write_len, &written);
+   if (res != FR_OK) {
+      printf("ext: SD error %d\n", res);
+      fail(ERR_SD);
+      return false;
+   }
+   if (written != write_len) {
+      fail(ERR_SD_FULL);
+      return false;
+   }
+   write_len = 0;
+   return true;
 }
 
 // no directory, no characters refused by FAT, ".crt" extension
@@ -251,14 +281,12 @@ static void cmd_data(uint32_t offset, const uint8_t *data, uint32_t len) {
    if (offset + len > (declared_size ? declared_size : MAX_FILE_SIZE))
       return fail(ERR_SIZE);
 
-   UINT written;
-   FRESULT res = f_write(&file, data, len, &written);
-   if (res != FR_OK) {
-      printf("ext: SD error %d\n", res);
-      return fail(ERR_SD);
-   }
-   if (written != len)
-      return fail(ERR_SD_FULL);
+   // normally already written by ext_link_poll()
+   if (write_len + len > sizeof(write_buf) && !flush_blocks())
+      return;
+
+   memcpy(write_buf + write_len, data, len);
+   write_len += len;
 
    file_crc = crc32_update(file_crc, data, len);
    next_offset += len;
@@ -279,6 +307,8 @@ static void cmd_end(const uint8_t *payload, uint32_t len) {
       return fail(ERR_SIZE);
    if (get32(payload + 4) != file_crc)
       return fail(ERR_FILE_CRC);
+   if (!flush_blocks())
+      return;
 
    // final name: an existing file is replaced only now
    FRESULT res = close_file();
@@ -377,6 +407,9 @@ void ext_link_response(uint8_t *frame) {
 }
 
 EXT_EVENT ext_link_poll(void) {
+
+   if (state == ST_RECEIVING && write_len == sizeof(write_buf) && !flush_blocks())
+      return EXT_UPDATED;
 
    if (state == ST_RECEIVING && time_us_32() - request_time > TRANSFER_TIMEOUT_US) {
       fail(ERR_TIMEOUT);
