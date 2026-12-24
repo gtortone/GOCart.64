@@ -536,6 +536,28 @@ bool __attribute__((noinline)) sd_run_banked_rom(const char *file_name, bool *ok
    return true;
 }
 
+bool sd_run_autostart(void) {
+
+   static FILINFO info;    // static: the core0 stack is small
+   if (!autostart_file[0] || !file_stat(autostart_file, &info))
+      return false;
+
+   switch (get_file_type(&info)) {
+      case FILE_CRT:
+         return sd_run_crt(autostart_file);
+
+      case FILE_ROM: {
+         bool ok;
+         if (sd_run_banked_rom(autostart_file, &ok))
+            return ok;
+         return sd_run_rom(autostart_file) == ROM_OK;
+      }
+
+      default:
+         return false;
+   }
+}
+
 uint8_t sd_handle_load(SD_STATE *state, const char *file_name, uint8_t file_type, uint8_t flags, uint8_t element) {
    switch (file_type) {
 
@@ -806,6 +828,8 @@ uint8_t sd_handle_select(SD_STATE *state, uint8_t flags, uint8_t element) {
 
    if ((flags & SELECT_FLAG_OPTIONS) && (file_type == FILE_PRG || file_type == FILE_P00))
       return handle_file_options(file_info.fname, file_type, element);
+   if ((flags & SELECT_FLAG_OPTIONS) && (file_type == FILE_CRT || file_type == FILE_ROM))
+      return handle_autostart_options(file_info.fname, element);
 
    if (file_type == FILE_DIR) {
       //if (!(flags & SELECT_FLAG_MOUNT))

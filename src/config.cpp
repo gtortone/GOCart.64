@@ -13,6 +13,8 @@ extern CFG_FILE cfg_file;
 
 #define CONFIG_MAX_SIZE   2048
 
+char autostart_file[CONFIG_AUTOSTART_MAX];
+
 // copy a value up to end of line, returns false if it does not fit
 static bool config_copy_value(char *dest, size_t dest_size, const char *src, const char *end) {
 
@@ -75,6 +77,9 @@ bool config_load(void) {
          reu_enabled = line + 4 >= end || line[4] != '0';
       } else if (strncmp(line, "clean=", 6) == 0) {
          c64_clean_enable(line + 6 >= end || line[6] != '0');
+      } else if (strncmp(line, "autostart=", 10) == 0) {
+         if (!config_copy_value(autostart_file, sizeof(autostart_file), line + 10, end))
+            autostart_file[0] = 0;
       }
 
       // next line
@@ -88,6 +93,8 @@ bool config_load(void) {
       cfg_file.file[0] = 0;
    }
 
+   if (autostart_file[0])
+      printf("config: autostart '%s'\n", autostart_file);
    printf("config: path '%s', file '%s', bus edge %lu, hold %lu cycles, REU %s, clean start %s\n",
           cfg_file.path, cfg_file.file,
           (unsigned long)c64_bus_edge_cycles, (unsigned long)c64_bus_hold_cycles,
@@ -126,6 +133,10 @@ bool config_save(void) {
       ok = config_write_str(&file, "reu=0\n");
    if (ok && !c64_clean_is_enabled())
       ok = config_write_str(&file, "clean=0\n");
+   if (ok && autostart_file[0])
+      ok = config_write_str(&file, "autostart=") &&
+           config_write_str(&file, autostart_file) &&
+           config_write_str(&file, "\n");
 
    ok = file_close(&file) && ok;
 

@@ -74,6 +74,8 @@ void options_add_text_block(OPTIONS_STATE *state, const char *text);
 void options_add_select(OPTIONS_STATE *state, const char *text, uint8_t flags, uint8_t element_no);
 void options_add_dir(OPTIONS_STATE *state, const char *text);
 uint8_t handle_options(void);
+// show the options at the next directory request, without sending them now
+void options_show_later(void);
 
 const char * options_element_text(OPTIONS_ELEMENT *element, const char *text);
 

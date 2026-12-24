@@ -77,6 +77,9 @@ uint8_t sd_handle_select(SD_STATE *state, uint8_t flags, uint8_t element);
 uint8_t sd_handle_dir_up(SD_STATE *state, bool root);
 bool chdir_last(void);
 
+// start autostart_file (CRT, ROM or BIN), false if it cannot be started
+bool sd_run_autostart(void);
+
 const MENU *sd_menu_init(void);
 uint8_t sd_menu_reload(void);
 const MENU *sd_menu_get(void);

@@ -202,6 +202,10 @@ void options_add_dir(OPTIONS_STATE *state, const char *text) {
    options_add_text_element(state, options_prev_dir, text);
 }
 
+void options_show_later(void) {
+   menu = &options_menu;
+}
+
 uint8_t handle_options(void) {
 
    menu = &options_menu;

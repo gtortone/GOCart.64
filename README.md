@@ -33,7 +33,7 @@ and uses its C64 launcher.
 |---|---|
 | CRSR keys, joystick | Change the selection |
 | RETURN, fire | Start the file, open the directory or the image |
-| SHIFT+RETURN | Program options (PRG, P00) |
+| SHIFT+RETURN | File options: REU (PRG, P00), start at power on (CRT, ROM, BIN) |
 | HOME | Root directory |
 | DEL, fire + left | Parent directory |
 | A-Z, fire + up | Search |
@@ -44,6 +44,18 @@ and uses its C64 launcher.
 | RUN/STOP | Read the SD card again (e.g. after changing it) |
 
 The settings are saved in the configuration file as soon as they are changed.
+
+## Autostart
+
+A CRT, ROM or BIN file can be started at power on, without the menu: select it
+with SHIFT+RETURN, then "Start at power on". Only one file at a time: setting
+another file replaces it, and RETURN again on the same option turns it off.
+
+- Hold button 1 while the C64 is switched on to turn the autostart off and get
+  the menu.
+- If the file cannot be started (deleted, renamed, not supported) the menu shows
+  a message.
+- A reset of the C64 does not start the file again: only a power on does.
 
 ## Supported files
 
@@ -205,6 +217,7 @@ The values can also be set from the debug shell (`bus edge <n> hold <n> save`).
 | `bus_hold=` | Hold time in cycles (only if not the default) |
 | `reu=0` | Programs started without the REU |
 | `clean=0` | C64 not cleared before every launch |
+| `autostart=` | Full path of the file started at power on (see Autostart) |
 
 ## Hardware
 

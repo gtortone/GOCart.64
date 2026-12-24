@@ -19,6 +19,7 @@
  */
 
 #include <cstdio>
+#include <cstring>
 
 #include "menu.h"
 #include "menu_sd.h"
@@ -35,12 +36,27 @@ const MENU *menu;
 CFG_FILE cfg_file;
 extern SD_STATE sd_state;
 extern uint8_t kff_ram[256];
+
+static bool autostart_failed;
+
+OPTIONS_STATE * build_options(const char *title, const char *message);
 //
 
 void menu_loop(void) {
 
    menu = sd_menu_init();
    char *search = sd_state.search;
+
+   // shown instead of the directory: the launcher asks for it first
+   if (autostart_failed) {
+      autostart_failed = false;
+      OPTIONS_STATE *options = build_options("Autostart", "The file cannot be started");
+      const char *name = strrchr(autostart_file, '/');
+      options_add_text_block(options, name ? name + 1 : autostart_file);
+      options_add_text_block(options, "Hold button 1 at power on to turn it off");
+      options_add_dir(options, "OK");
+      options_show_later();
+   }
 
    uint8_t cmd = CMD_MENU;
    //bool should_save_cfg = true;
@@ -228,6 +244,53 @@ static uint8_t settings_clean_change(OPTIONS_STATE *state, OPTIONS_ELEMENT *elem
    c64_clean_enable(!c64_clean_is_enabled());
    settings_clean_text(element);
    return settings_changed();
+}
+
+void menu_autostart_failed(void) {
+   autostart_failed = true;
+}
+
+//
+// options of a CRT/ROM/BIN file (SHIFT+RETURN)
+//
+
+static char autostart_candidate[CONFIG_AUTOSTART_MAX];
+
+static void autostart_option_text(OPTIONS_ELEMENT *element) {
+   options_element_text(element, strcmp(autostart_file, autostart_candidate) == 0 ?
+                                 "Start at power on: on" : "Start at power on: off");
+}
+
+static uint8_t autostart_option_change(OPTIONS_STATE *state, OPTIONS_ELEMENT *element, uint8_t flags) {
+   (void)state;
+   (void)flags;
+   if (strcmp(autostart_file, autostart_candidate) == 0)
+      autostart_file[0] = 0;
+   else
+      strcpy(autostart_file, autostart_candidate);
+   autostart_option_text(element);
+   return settings_changed();
+}
+
+uint8_t handle_autostart_options(const char *file_name, uint8_t element_no) {
+
+   // full path of the file
+   size_t len = strlen(cfg_file.path);
+   size_t name_len = strlen(file_name);
+   bool slash = len == 0 || cfg_file.path[len - 1] != '/';
+   if (len + slash + name_len >= sizeof(autostart_candidate))
+      return handle_unsupported_ex("File Options", "The path is too long for the autostart", file_name);
+   memcpy(autostart_candidate, cfg_file.path, len);
+   if (slash)
+      autostart_candidate[len++] = '/';
+   memcpy(autostart_candidate + len, file_name, name_len + 1);
+
+   OPTIONS_STATE *options = build_options("File Options", file_name);
+   options_add_select(options, "Run", SELECT_FLAG_ACCEPT, element_no);
+   autostart_option_text(options_add_element(options, autostart_option_change));
+   options_add_dir(options, "Back");
+
+   return handle_options();
 }
 
 uint8_t handle_settings(void) {

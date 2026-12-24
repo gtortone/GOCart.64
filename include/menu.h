@@ -44,6 +44,10 @@ uint8_t handle_unsupported_warning(const char *message, const char *file_name, u
 uint8_t handle_unsaved_crt(const char *file_name, void (*handle_save)(uint8_t));
 uint8_t handle_file_options(const char *file_name, uint8_t file_type, uint8_t element_no);
 uint8_t handle_settings(void);
+// options of a CRT/ROM/BIN file (SHIFT+RETURN): run, start at power on
+uint8_t handle_autostart_options(const char *file_name, uint8_t element_no);
+// the autostart file could not be started: message at the start of the menu
+void menu_autostart_failed(void);
 uint8_t handle_upgrade_menu(const char *firmware, uint8_t element_no);
 const char * to_petscii_pad(char *dest, const char *src, uint8_t size);
 bool format_path(char *buf, bool include_file);

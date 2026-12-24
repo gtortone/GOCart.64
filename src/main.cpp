@@ -11,6 +11,7 @@
 #include "config.h"
 #include "psram.h"
 #include "ext_spi.h"
+#include "menu_sd.h"
 
 int main(void) {
    
@@ -35,7 +36,25 @@ int main(void) {
    print_prompt(true);
 #endif
 
-   run_launcher();
+   // file started at power on. Button 1 held: the autostart is turned off
+   bool started = false;
+   if (autostart_file[0]) {
+      if (button1_held()) {
+         printf("autostart: turned off, button 1 held\n");
+         autostart_file[0] = 0;
+         config_save();
+      } else {
+         printf("autostart: %s\n", autostart_file);
+         started = sd_run_autostart();
+         if (!started) {
+            printf("autostart: cannot be started\n");
+            menu_autostart_failed();
+         }
+      }
+   }
+
+   if (!started)
+      run_launcher();
 
    // core1 is serving the cartridge: main() must never return
    // (exit() ends in a breakpoint loop -> HardFault without a debugger)

@@ -92,4 +92,7 @@ void board_setup(void);
 // core0, often: true once for every press of button 1 (debounced)
 bool button1_pressed(void);
 
+// true if button 1 is held down now (checked for some ms)
+bool button1_held(void);
+
 #endif

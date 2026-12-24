@@ -124,6 +124,15 @@ void board_setup(void) {
 
 #define BUTTON_DEBOUNCE_US    10000
 
+bool button1_held(void) {
+   for (int i = 0; i < 5; i++) {
+      if (gpio_get(BUTTON1))
+         return false;
+      sleep_ms(10);
+   }
+   return true;
+}
+
 bool button1_pressed(void) {
 
    static bool pressed;          // debounced state
