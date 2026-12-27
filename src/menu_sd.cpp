@@ -62,8 +62,25 @@ void sd_format_size(char *buffer, uint32_t size) {
    sprintf(buffer, " %lu%c", size, *unit);
 }
 
+// color of an element in the launcher (ELEMENT_COLOR_*)
+static uint8_t sd_element_color(FILINFO *info) {
+   switch (get_file_type(info)) {
+      case FILE_DIR:
+      case FILE_DIR_UP:
+         return ELEMENT_COLOR_DIR;
+      case FILE_PRG:
+      case FILE_P00:
+      case FILE_CRT:
+         return ELEMENT_COLOR_PROGRAM;
+      case FILE_UNKNOWN:
+         return ELEMENT_COLOR_NONE;
+      default:
+         return ELEMENT_COLOR_OPEN;     // disk and tape images, ROM, text, update
+   }
+}
+
 void sd_format_element(char *buffer, FILINFO *info) {
-   *buffer++ = ' ';
+   *buffer++ = NORMAL_ELEMENT | sd_element_color(info);
 
    // Element name
    const uint8_t filename_len = (ELEMENT_LENGTH-1)-5;
@@ -120,7 +137,7 @@ uint8_t sd_send_page(SD_STATE *state, uint8_t selected_element) {
 
       sd_format_element(scratch_buf, &file_info);
       if (element == selected_element)
-         scratch_buf[0] = SELECTED_ELEMENT;
+         scratch_buf[0] |= SELECTED_ELEMENT;    // the color is kept
 
       c64_send_data(scratch_buf, ELEMENT_LENGTH);
    }

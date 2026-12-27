@@ -1079,6 +1079,12 @@ static void printDirPage(void)
     }
 }
 
+// colors of the elements (ELEMENT_COLOR_* in the first character)
+static const uint8_t elementColors[ELEMENT_COLOR_MASK + 1] =
+{
+    TEXTC, DIRC, PROGRAMC, OPENC, NONEC, TEXTC, TEXTC, TEXTC
+};
+
 static void printElement(uint8_t element_no)
 {
     char *element;
@@ -1093,7 +1099,9 @@ static void printElement(uint8_t element_no)
     }
     else
     {
-        textcolor(*element++ == TEXT_ELEMENT ? WARNC : TEXTC);
+        textcolor((*element & ELEMENT_KIND_MASK) == TEXT_ELEMENT ? WARNC :
+                  elementColors[*element & ELEMENT_COLOR_MASK]);
+        element++;
         if (selbar_row == 1 + element_no)
         {
             selbar_row = SELBAR_OFF;

@@ -19,6 +19,16 @@
 #define SELECTED_ELEMENT 0xa0
 #define TEXT_ELEMENT     0xe0
 
+// The low bits of the first character give the color of the element in the
+// launcher; the kind (normal, selected, text) is in the high bits
+#define ELEMENT_KIND_MASK      0xe0
+#define ELEMENT_COLOR_MASK     0x07
+#define ELEMENT_COLOR_TEXT     0x00     // default text color
+#define ELEMENT_COLOR_DIR      0x01     // directory
+#define ELEMENT_COLOR_PROGRAM  0x02     // PRG, P00, CRT
+#define ELEMENT_COLOR_OPEN     0x03     // other files that can be opened or started
+#define ELEMENT_COLOR_NONE     0x04     // file not supported
+
 
 typedef enum {
     CMD_NONE = 0x00,    // Get reply from C64

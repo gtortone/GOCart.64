@@ -63,8 +63,9 @@ void image_sanitize_name_pad(char *dest, const char *src, uint8_t size) {
 
 void image_format_diskname(char *buffer, const char *name, uint8_t name_len) {
 
-   // Star
+   // Star: the first PRG is started
    memcpy(buffer, " *     ", 7);
+   buffer[0] = NORMAL_ELEMENT | ELEMENT_COLOR_OPEN;
    buffer += 7;
 
    // Disk name
@@ -80,8 +81,8 @@ void image_format_diskname(char *buffer, const char *name, uint8_t name_len) {
 
 void image_format_entry(char *buffer, uint16_t blocks, const char *filename, uint8_t type) {
 
-   // Blocks
-   *buffer++ = ' ';
+   // Blocks; only the PRG files can be started
+   *buffer++ = NORMAL_ELEMENT | ((type & 7) == CBM_FILE_PRG ? ELEMENT_COLOR_PROGRAM : ELEMENT_COLOR_NONE);
    sprint_u16_left(buffer, blocks);
    buffer += 5;
    *buffer++ = ' ';

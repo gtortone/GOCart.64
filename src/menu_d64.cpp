@@ -48,6 +48,7 @@ static uint8_t d64_send_page(D64_STATE *state, uint8_t selected_element) {
 
       if (element == 0 && state->page == 0) {
          strcpy(scratch_buf, " ..                               DIR ");
+         scratch_buf[0] = NORMAL_ELEMENT | ELEMENT_COLOR_DIR;
       } else if (element == 1 && state->page == 0) {
          image_format_diskname(scratch_buf, state->image.diskname, state->image.diskname_len);
       } else {
@@ -61,7 +62,7 @@ static uint8_t d64_send_page(D64_STATE *state, uint8_t selected_element) {
       }
 
       if (element == selected_element)
-         scratch_buf[0] = SELECTED_ELEMENT;
+         scratch_buf[0] |= SELECTED_ELEMENT;    // the color is kept
 
       c64_send_data(scratch_buf, ELEMENT_LENGTH);
    }

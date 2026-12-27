@@ -69,12 +69,12 @@ uint8_t readDirPage(Directory *dir)
             break;
         }
 
-        if (element[0] == TEXT_ELEMENT)
+        if ((element[0] & ELEMENT_KIND_MASK) == TEXT_ELEMENT)
         {
             // assume that text is always before actionable elements
             dir->text_elements++;
         }
-        else if (element[0] == SELECTED_ELEMENT)
+        else if ((element[0] & ELEMENT_KIND_MASK) == SELECTED_ELEMENT)
         {
             dir->selected = element_no;
         }

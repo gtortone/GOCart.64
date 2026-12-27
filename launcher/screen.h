@@ -109,6 +109,23 @@
 #define ERRORC COLOR_LIGHTRED
 #endif
 
+/*
+ * Colors of the files in the lists, the same in all the themes (a theme can
+ * define its own before this point)
+ */
+#ifndef DIRC
+#define DIRC COLOR_YELLOW           // directories
+#endif
+#ifndef PROGRAMC
+#define PROGRAMC COLOR_LIGHTGREEN   // PRG, P00, CRT (and PRG in disk images)
+#endif
+#ifndef OPENC
+#define OPENC COLOR_CYAN            // other files that can be started: D64, T64, ROM...
+#endif
+#ifndef NONEC
+#define NONEC COLOR_GRAY2           // files that cannot be started
+#endif
+
 void clearArea(int xpos, int ypos, int xsize, int ysize);
 void drawFrame(void);
 void initScreen(unsigned char border, unsigned char bg, unsigned char text);

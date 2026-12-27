@@ -45,6 +45,15 @@ and uses its C64 launcher.
 
 The settings are saved in the configuration file as soon as they are changed.
 
+In the lists the colors tell what a file is, in all the color themes:
+
+| Color | Files |
+|---|---|
+| Yellow | Directories |
+| Light green | PRG, P00, CRT (and the PRG files in a disk or tape image) |
+| Cyan | Other files that can be opened or started: D64/D71/D81, T64, ROM/BIN, TXT, UPD |
+| Gray | Files that cannot be started |
+
 ## Autostart
 
 A CRT, ROM or BIN file can be started at power on, without the menu: select it
