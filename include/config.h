@@ -15,7 +15,15 @@
  *   clean=0              no C64 clean start (c64_clean_enable)
  *   autostart=<path>     CRT/ROM/BIN started at power on (autostart_file),
  *                        removed if button 1 is held at power on
- * The REU and clean start lines are written only when they are off, the bus
+ *   boot_cmd=<line>      BASIC line typed at power on (boot_cmd), as seen on
+ *                        the BASIC screen: uppercase letters are the normal
+ *                        letters, lowercase letters the graphic characters
+ *                        (SHIFT + letter); removed with button 1 as above
+ *   boot_run=0           no RUN after the boot command (boot_run)
+ *   fastload=0           no JiffyDOS fast LOAD with the boot command
+ *                        (boot_fastload)
+ * autostart and boot_cmd exclude each other: setting one clears the other.
+ * The REU, clean start, boot_run and fastload lines are written only when off, the bus
  * timing lines only when the values differ from the defaults
  * (C64_BUS_EDGE_DELAY_CYCLES / C64_BUS_HOLD_CYCLES).
  */
@@ -28,6 +36,14 @@
 // full path of the file started at power on, empty: none
 #define CONFIG_AUTOSTART_MAX  512
 extern char autostart_file[CONFIG_AUTOSTART_MAX];
+
+// BASIC line typed at power on (one screen line), empty: none
+#define CONFIG_BOOT_CMD_MAX   38
+extern char boot_cmd[CONFIG_BOOT_CMD_MAX + 1];
+// RUN typed after the boot command
+extern bool boot_run;
+// JiffyDOS fast LOAD installed with the boot command, if the drive has it
+extern bool boot_fastload;
 
 // load cfg_file.path / cfg_file.file and the settings (call after the SD
 // card is mounted)

@@ -101,9 +101,10 @@ add_custom_command(
 # launcher objects
 #
 set(LAUNCHER_C main base screen dir kff_data)
-set(LAUNCHER_S crt0.crt disk ef3usb_loader launcher_asm)
+set(LAUNCHER_S crt0.crt disk ef3usb_loader launcher_asm resident)
 set(LAUNCHER_ASM_DEPS
    ${LAUNCHER_SRC}/eapi-kung_fu_flash.s
+   ${LAUNCHER_SRC}/fastio.inc
    ${EF3USB_SRC}/ef3usb_macros.s
 )
 

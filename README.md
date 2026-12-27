@@ -38,7 +38,7 @@ and uses its C64 launcher.
 | DEL, fire + left | Parent directory |
 | A-Z, fire + up | Search |
 | F1, fire + down | Help |
-| F5, fire + right | Settings: REU for the programs, clean start |
+| F5, fire + right | Settings: REU for the programs, clean start, boot command |
 | F7 | BASIC with the REU |
 | F8 | BASIC, no cartridge and no REU |
 | RUN/STOP | Read the SD card again (e.g. after changing it) |
@@ -56,6 +56,45 @@ another file replaces it, and RETURN again on the same option turns it off.
 - If the file cannot be started (deleted, renamed, not supported) the menu shows
   a message.
 - A reset of the C64 does not start the file again: only a power on does.
+
+### Boot command
+
+Instead of a file, a BASIC command can be typed at power on, for example
+`LOAD"PROG",8,1` for a program on a drive (Meatloaf, SD2IEC, 1541...). In F5:
+
+- "Boot command": RETURN edits the command on the top line (38 characters at
+  most). RETURN confirms, RUN/STOP keeps the old text, CLR clears the line,
+  HOME/DEL/INST and the cursor keys work as usual. An empty command turns it off.
+- "RUN after the command": on (default), RUN is typed after the command.
+- "Fast LOAD (JiffyDOS)": on (default), see below.
+
+At power on BASIC starts, the command appears on the first input line and is
+executed as if typed, followed by `RUN` if that setting is on. The REU follows
+the F5 setting, as with F7.
+
+In the menu the letters are shown lowercase (the menu uses the lowercase
+character set): they are the normal letters, uppercase on the BASIC screen.
+SHIFT + letter gives the graphic characters, as in BASIC.
+
+The boot command and the autostart file exclude each other: setting one clears
+the other. Button 1 held at power on turns both off.
+
+#### Fast LOAD
+
+With "Fast LOAD (JiffyDOS)" on, before typing the command GOCart.64 asks the
+drive of the command (the number after the file name, `LOAD"PROG",9,1`: 9; 8 if
+there is none) whether it knows the JiffyDOS protocol, as Meatloaf, SD2IEC or a
+drive with a JiffyDOS ROM do. If it does, a small LOAD routine is copied into
+the C64 memory and takes the place of the KERNAL LOAD: the command, and the files
+that the program loads later with the KERNAL LOAD, go with JiffyDOS. A drive
+without JiffyDOS gets the normal KERNAL LOAD.
+
+The routine comes from the Meatloaf launcher
+[mll64](https://github.com/gtortone/meatloaf-launcher) and has the same limits:
+it is in $02A7-$02FF and in the cassette buffer ($0334-$03FC), so a program that
+uses that memory stops (turn the fast LOAD off for it); during a LOAD the sprites
+are not shown and RUN/STOP does not work. Programs with their own fast loader
+are not affected.
 
 ## Supported files
 
@@ -218,6 +257,9 @@ The values can also be set from the debug shell (`bus edge <n> hold <n> save`).
 | `reu=0` | Programs started without the REU |
 | `clean=0` | C64 not cleared before every launch |
 | `autostart=` | Full path of the file started at power on (see Autostart) |
+| `boot_cmd=` | BASIC command typed at power on (see Boot command); uppercase letters are the normal letters, lowercase the graphic characters |
+| `boot_run=0` | No RUN after the boot command |
+| `fastload=0` | No JiffyDOS fast LOAD with the boot command |
 
 ## Hardware
 

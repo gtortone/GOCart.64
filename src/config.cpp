@@ -14,6 +14,9 @@ extern CFG_FILE cfg_file;
 #define CONFIG_MAX_SIZE   2048
 
 char autostart_file[CONFIG_AUTOSTART_MAX];
+char boot_cmd[CONFIG_BOOT_CMD_MAX + 1];
+bool boot_run = true;
+bool boot_fastload = true;
 
 // copy a value up to end of line, returns false if it does not fit
 static bool config_copy_value(char *dest, size_t dest_size, const char *src, const char *end) {
@@ -80,6 +83,15 @@ bool config_load(void) {
       } else if (strncmp(line, "autostart=", 10) == 0) {
          if (!config_copy_value(autostart_file, sizeof(autostart_file), line + 10, end))
             autostart_file[0] = 0;
+      } else if (strncmp(line, "boot_cmd=", 9) == 0) {
+         if (!config_copy_value(boot_cmd, sizeof(boot_cmd), line + 9, end)) {
+            printf("config: boot_cmd too long\n");
+            boot_cmd[0] = 0;
+         }
+      } else if (strncmp(line, "boot_run=", 9) == 0) {
+         boot_run = line + 9 >= end || line[9] != '0';
+      } else if (strncmp(line, "fastload=", 9) == 0) {
+         boot_fastload = line + 9 >= end || line[9] != '0';
       }
 
       // next line
@@ -93,8 +105,15 @@ bool config_load(void) {
       cfg_file.file[0] = 0;
    }
 
+   // the two power on actions exclude each other: the file wins
+   if (autostart_file[0])
+      boot_cmd[0] = 0;
+
    if (autostart_file[0])
       printf("config: autostart '%s'\n", autostart_file);
+   if (boot_cmd[0])
+      printf("config: boot command '%s'%s%s\n", boot_cmd, boot_run ? ", RUN" : "",
+             boot_fastload ? ", fast LOAD" : "");
    printf("config: path '%s', file '%s', bus edge %lu, hold %lu cycles, REU %s, clean start %s\n",
           cfg_file.path, cfg_file.file,
           (unsigned long)c64_bus_edge_cycles, (unsigned long)c64_bus_hold_cycles,
@@ -137,6 +156,14 @@ bool config_save(void) {
       ok = config_write_str(&file, "autostart=") &&
            config_write_str(&file, autostart_file) &&
            config_write_str(&file, "\n");
+   if (ok && boot_cmd[0])
+      ok = config_write_str(&file, "boot_cmd=") &&
+           config_write_str(&file, boot_cmd) &&
+           config_write_str(&file, "\n");
+   if (ok && !boot_run)
+      ok = config_write_str(&file, "boot_run=0\n");
+   if (ok && !boot_fastload)
+      ok = config_write_str(&file, "fastload=0\n");
 
    ok = file_close(&file) && ok;
 

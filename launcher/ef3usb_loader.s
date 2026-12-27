@@ -85,6 +85,28 @@ _ef3usb_load_and_run:
         sei
         ldx #$ff                        ; Reset stack
         txs
+        jsr prepare_hook
+        jmp start_hooked_basic
+
+; void ef3usb_type_and_run(void);
+;
+; BASIC is started as for a program, then at its first input the line at
+; LOADING_TEXT is written on the cursor line and the keys after it are put in
+; the keyboard buffer (see ef3usb_type_cmd)
+.export _ef3usb_type_and_run
+_ef3usb_type_and_run:
+        sei
+        ldx #$ff                        ; Reset stack
+        txs
+        jsr prepare_hook
+        lda #<ef3usb_type_cmd           ; Other action at the first input
+        sta hook_vector
+        lda #>ef3usb_type_cmd
+        sta hook_vector + 1
+        jmp start_hooked_basic
+
+; init, loader in EF RAM, BASIN handler installed (hook_vector: load a PRG)
+prepare_hook:
         jsr init_system
 
         ; set current file (emulate read from drive 8)
@@ -110,8 +132,10 @@ _ef3usb_load_and_run:
         sta IBASIN
         lda #>basin_trampoline
         sta IBASIN + 1
+        rts
 
         ; === Start BASIC ===
+start_hooked_basic:
         jsr init_basic
         ldx #<MAIN                      ; Restore BASIC warm start for C64GS
         ldy #>MAIN
@@ -149,6 +173,8 @@ ef_ram_start:
 .org EASYFLASH_RAM
 start_addr:
         .byte $ff,$ff
+hook_vector:                            ; action at the first input (ROM)
+        .word ef3usb_load_prg
 old_basin_vector:
         .byte $ff,$ff
 
@@ -160,7 +186,7 @@ basin_trampoline:
         pha
         lda #EASYFLASH_16K
         sta EASYFLASH_CONTROL
-        jmp ef3usb_load_prg
+        jmp (hook_vector)
 
 disable_ef_rom:
         pla
@@ -262,3 +288,64 @@ ef3usb_load_prg:
 
 run_command:
         .byte $11, $11, "run:", $0d, $00
+
+; =============================================================================
+; First input of BASIC (BASIN), ROM on: the line at LOADING_TEXT (screen codes,
+; 0) is written on the cursor line, the keys after it (PETSCII, 0, at most 10)
+; are put in the keyboard buffer: a RETURN executes the line as if typed.
+; If FASTLOAD_DEV is not 0 and that drive knows JiffyDOS, the resident fast
+; LOAD is installed first (resident.s).
+; Then the cartridge is turned off and the current BASIN is called.
+.import resident_install, jiffy_probe
+FASTLOAD_DEV = EASYFLASH_RAM + $ff  ; drive for the fast LOAD, 0: none
+PNT        = $d1        ; Current screen line
+USER       = $f3        ; Current color line
+COLOR      = $0286      ; Current text color
+KEYD       = $0277      ; Keyboard buffer
+NDX        = $c6        ; Characters in the keyboard buffer
+LINE_MAX   = 39         ; Line length without the last column
+
+ef3usb_type_cmd:
+        lda old_basin_vector            ; Restore old BASIN vector
+        sta IBASIN
+        lda old_basin_vector + 1
+        sta IBASIN + 1
+
+        lda FASTLOAD_DEV                ; Fast LOAD
+        beq @no_fast
+        jsr jiffy_probe
+        bcc @no_fast                    ; no JiffyDOS: the KERNAL LOAD
+        lda FASTLOAD_DEV
+        jsr resident_install
+@no_fast:
+
+        ldy #$00                        ; Line on the screen
+@line:
+        lda LOADING_TEXT, y
+        beq @line_end
+        sta (PNT), y
+        lda COLOR
+        sta (USER), y
+        iny
+        cpy #LINE_MAX
+        bne @line
+@line_end:
+        iny                             ; Skip the 0
+
+        ldx #$00                        ; Keys in the keyboard buffer
+@keys:
+        lda LOADING_TEXT, y
+        beq @keys_end
+        sta KEYD, x
+        iny
+        inx
+        cpx #10
+        bne @keys
+@keys_end:
+        stx NDX
+
+        lda IBASIN                      ; Call current BASIN vector
+        sta basin_return + 1
+        lda IBASIN + 1
+        sta basin_return + 2
+        jmp disable_ef_rom

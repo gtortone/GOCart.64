@@ -12,6 +12,7 @@
 #include "psram.h"
 #include "ext_spi.h"
 #include "menu_sd.h"
+#include "reu.h"
 
 int main(void) {
    
@@ -36,18 +37,27 @@ int main(void) {
    print_prompt(true);
 #endif
 
-   // file started at power on. Button 1 held: the autostart is turned off
+   // file or BASIC command started at power on (they exclude each other).
+   // Button 1 held: both are turned off
    bool started = false;
-   if (autostart_file[0]) {
+   if (autostart_file[0] || boot_cmd[0]) {
       if (button1_held()) {
          printf("autostart: turned off, button 1 held\n");
          autostart_file[0] = 0;
+         boot_cmd[0] = 0;
          config_save();
-      } else {
+      } else if (autostart_file[0]) {
          printf("autostart: %s\n", autostart_file);
          started = sd_run_autostart();
          if (!started) {
             printf("autostart: cannot be started\n");
+            menu_autostart_failed();
+         }
+      } else {
+         printf("autostart: command %s\n", boot_cmd);
+         started = run_basic_cmd(boot_cmd, boot_run, boot_fastload, reu_enabled);
+         if (!started) {
+            printf("autostart: command cannot be started\n");
             menu_autostart_failed();
          }
       }

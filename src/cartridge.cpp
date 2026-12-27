@@ -3262,6 +3262,88 @@ bool run_prg(const uint8_t *prg, uint32_t size, const char *name, bool with_reu)
    return tx_size == size;
 }
 
+// drive number of a BASIC line: the number after the first comma after the
+// file name in quotes (LOAD"NAME",8,1), 8 if there is none
+static uint8_t basic_cmd_drive(const char *line) {
+   const char *p = strchr(line, '"');
+   if (p)
+      p = strchr(p + 1, '"');
+   if (p)
+      p = strchr(p + 1, ',');
+   if (!p)
+      return 8;
+   p++;
+   while (*p == ' ')
+      p++;
+   unsigned n = 0;
+   while (*p >= '0' && *p <= '9' && n < 100)
+      n = n * 10 + (*p++ - '0');
+   return (n >= 8 && n <= 30) ? n : 8;
+}
+
+/*
+ * BASIC with a line typed at its first input, through the launcher in EF3 USB
+ * mode (as run_prg): the loader writes the line on the cursor line and puts
+ * RETURN (and "RUN:" RETURN if run) in the keyboard buffer. The C64 is reset.
+ * line: as seen on the BASIC screen (uppercase letters: normal letters).
+ * EF RAM at LOADING_OFFSET: line in screen codes, 0, keys (PETSCII), 0.
+ * EF RAM at FASTLOAD_DEV_OFFSET: drive for the JiffyDOS fast LOAD (launcher
+ * resident.s, installed if the drive answers with JiffyDOS), 0: none.
+ */
+#define FASTLOAD_DEV_OFFSET  0xff
+
+bool run_basic_cmd(const char *line, bool run, bool fastload, bool with_reu) {
+
+   // static: core1 reads it after this function has returned
+   static core1_args_t args;
+
+   char text[CONFIG_BOOT_CMD_MAX + 1];
+   strncpy(text, line, sizeof(text) - 1);
+   text[sizeof(text) - 1] = 0;
+   if (!text[0])
+      return false;
+
+   c64_clean_before_start();
+   cart_stop();
+
+   memcpy(crt_buf, CRT_LAUNCHER, CRT_LAUNCHER_SIZE);
+   if (with_reu)
+      reu_start();
+
+   memset(ef3_ram, 0, sizeof(ef3_ram));
+   char *dest = convert_to_screen_code((char *)ef3_ram + LOADING_OFFSET, text);
+   *dest++ = 0;
+   strcpy(dest, run ? "\rRUN:\r" : "\r");
+   uint8_t drive = fastload ? basic_cmd_drive(text) : 0;
+   ef3_ram[FASTLOAD_DEV_OFFSET] = drive;
+
+   printf("\nbasic: %s%s%s\n", text, run ? ", RUN" : "", with_reu ? ", REU" : "");
+   if (drive)
+      printf("fast LOAD for drive %u, if it has JiffyDOS\n", drive);
+
+   // exit from launcher
+   launcher_disable();
+
+   c64_set_exrom_game(1, 0);     // Ultimax
+   args = {};
+   args.crt_buf = crt_buf;
+   args.ultimax = true;
+   args.rom_mask = ROM_MASK_ULTIMAX;
+   multicore_launch_core1(with_reu ? run_cart_reu : run_cart_ef3);
+   multicore_fifo_push_blocking((uint32_t)&args);
+
+   // command: "EFSTART:BAS", expected reply: "TYPE"
+   char reply[5];
+   if (!ef3_send_data("EFSTART:BAS", 12) || !ef3_receive_data(reply, 5) ||
+       memcmp(reply, "TYPE", 5) != 0) {
+      printf("E: EF3 BAS command failed\n");
+      return false;
+   }
+
+   printf("done\n");
+   return true;
+}
+
 // BASIC without cartridge and REU: the bus is not driven, core1 is stopped
 void run_basic(void) {
 

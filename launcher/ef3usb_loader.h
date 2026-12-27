@@ -32,4 +32,7 @@
 
 void ef3usb_load_and_run(void);
 
+// BASIC with a command typed at its first input (EF3 command "BAS")
+void ef3usb_type_and_run(void);
+
 #endif /* _EF3USB_LOADER_H_ */

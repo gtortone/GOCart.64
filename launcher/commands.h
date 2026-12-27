@@ -22,6 +22,7 @@
 #define ELEMENT_LENGTH 39
 #define MAX_ELEMENTS_PAGE 23
 #define SEARCH_LENGTH 30
+#define EDIT_TEXT_LENGTH 38   // CMD_EDIT_TEXT: one screen line
 
 // Use non-breaking spaces as first character in dir name
 #define NORMAL_DIR       0x20
@@ -56,6 +57,7 @@ typedef enum
 
     CMD_MOUNT_DISK,
     CMD_WAIT_RESET,     // Disable screen and wait for reset
+    CMD_EDIT_TEXT,      // Edit a line of text (size, PETSCII), reply REPLY_TEXT
 
     // Disk commands
     CMD_NO_DRIVE = 0x10,
@@ -83,6 +85,7 @@ typedef enum
     REPLY_BASIC_C128,
 
     REPLY_RESET,
+    REPLY_TEXT,         // Text edited (size byte, PETSCII)
 
     // Disk replies
     REPLY_LOAD = 0x90,

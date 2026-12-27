@@ -64,6 +64,12 @@ uint8_t run_launcher(void);
 // with_reu: with the REU emulation (see reu.h, reu_enabled)
 bool run_prg(const uint8_t *prg, uint32_t size, const char *name, bool with_reu);
 
+// BASIC with a line typed at its first input, then RUN if run is true
+// (line: as seen on the BASIC screen, see boot_cmd in config.h).
+// fastload: the JiffyDOS fast LOAD is installed before, if the drive of the
+// line has JiffyDOS
+bool run_basic_cmd(const char *line, bool run, bool fastload, bool with_reu);
+
 // BASIC with the REU emulation, no program loaded
 void run_basic_reu(void);
 

@@ -57,6 +57,7 @@ static void updateScreen(void);
 static void help(void);
 static bool isSearchChar(uint8_t c);
 static uint8_t search(uint8_t c);
+static uint8_t editText(void);
 static void showDir(void);
 static void updateDir(uint8_t last_selected);
 static void printDirPage(void);
@@ -74,6 +75,7 @@ static bool isC128 = false;
 static char linebuffer[SCREENW+1];
 static char inputBuffer[SEARCH_LENGTH+1];
 static char searchBuffer[SEARCH_LENGTH+1];
+static char editBuffer[EDIT_TEXT_LENGTH+1];
 static uint8_t searchLen = 0;
 static uint8_t *bigBuffer = NULL;
 static uint16_t *pageBuffer = NULL;
@@ -188,6 +190,11 @@ static void mainLoopEF3(void)
         {
             ef3usb_send_str("load");
             ef3usb_load_and_run();
+        }
+        else if (strcmp(cmd, "bas") == 0)   // BASIC command at start-up
+        {
+            ef3usb_send_str("type");
+            ef3usb_type_and_run();
         }
         else
         {
@@ -472,6 +479,10 @@ static uint8_t menuLoop(void)
 
                 showDir();
                 continue;
+
+            case CMD_EDIT_TEXT:
+                reply = editText();
+                continue;           // send the text at once
 
             default:
                 return cmd;
@@ -852,6 +863,125 @@ static uint8_t search(uint8_t c)
 
     kff_send_size_data(searchBuffer, searchLen);
     return REPLY_DIR;
+}
+
+/*
+ * Line editor on the top line (CMD_EDIT_TEXT): the cartridge sends the text,
+ * the edited one is sent back with REPLY_TEXT. RETURN confirms, RUN/STOP keeps
+ * the old text, CLR empties the line.
+ */
+static uint8_t editText(void)
+{
+    static char undoBuffer[EDIT_TEXT_LENGTH+1];     // text for RUN/STOP
+    uint8_t c, i, len, cursor_pos, cursor_delay;
+    const char *text = kff_read_text();
+
+    len = strlen(text);
+    if (len > EDIT_TEXT_LENGTH)
+    {
+        len = EDIT_TEXT_LENGTH;
+    }
+    memset(editBuffer, ' ', EDIT_TEXT_LENGTH);
+    memcpy(editBuffer, text, len);
+    editBuffer[EDIT_TEXT_LENGTH] = 0;
+    memcpy(undoBuffer, editBuffer, EDIT_TEXT_LENGTH + 1);
+
+    cursor_pos = len;
+    c = CH_NONE;
+    waitRelease();
+
+    while (true)
+    {
+        if (c == CH_ENTER)
+        {
+            break;
+        }
+        else if (c == CH_STOP)
+        {
+            memcpy(editBuffer, undoBuffer, EDIT_TEXT_LENGTH + 1);
+            break;
+        }
+        else if (c == CH_HOME)
+        {
+            cursor_pos = 0;
+        }
+        else if (c == CH_CLR)
+        {
+            memset(editBuffer, ' ', EDIT_TEXT_LENGTH);
+            cursor_pos = 0;
+        }
+        else if (c == CH_DEL)
+        {
+            if (cursor_pos)
+            {
+                cursor_pos--;
+                for (i=cursor_pos; i<EDIT_TEXT_LENGTH-1; i++)
+                {
+                    editBuffer[i] = editBuffer[i+1];
+                }
+                editBuffer[EDIT_TEXT_LENGTH-1] = ' ';
+            }
+        }
+        else if (c == CH_INS)
+        {
+            if (cursor_pos < EDIT_TEXT_LENGTH)
+            {
+                for (i=EDIT_TEXT_LENGTH-1; i>cursor_pos; i--)
+                {
+                    editBuffer[i] = editBuffer[i-1];
+                }
+                editBuffer[cursor_pos] = ' ';
+            }
+        }
+        else if (c == CH_CURS_LEFT)
+        {
+            if (cursor_pos)
+            {
+                cursor_pos--;
+            }
+        }
+        else if (c == CH_CURS_RIGHT)
+        {
+            if (cursor_pos < EDIT_TEXT_LENGTH)
+            {
+                cursor_pos++;
+            }
+        }
+        else if (isSearchChar(c) && cursor_pos < EDIT_TEXT_LENGTH)
+        {
+            editBuffer[cursor_pos++] = c;
+        }
+
+        textcolor(SELC);
+        revers(1);
+        cputcxy(0, 0, ' ');
+        cputs(editBuffer);
+        cputc(' ');
+        revers(0);
+
+        cursor_delay = 0;
+        while (!keyHit())
+        {
+            if (cursor_delay == 0)
+            {
+                SCREEN_RAM[1 + cursor_pos] ^= 0x80;
+                cursor_delay = 120;
+            }
+            cursor_delay--;
+        }
+        c = cgetc();
+    }
+
+    for (len=EDIT_TEXT_LENGTH; len>0; len--)    // remove trailing spaces
+    {
+        if (editBuffer[len-1] != ' ')
+        {
+            break;
+        }
+    }
+
+    kff_send_size_data(editBuffer, len);
+    return REPLY_TEXT;
 }
 
 static void showDir(void)
