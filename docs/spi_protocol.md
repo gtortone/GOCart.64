@@ -105,7 +105,7 @@ wrong length (checked when CS goes high), magic number or CRC.
 | 8 | 2 | `session` | Session of the last `BEGIN`, 0 after a reset |
 | 10 | 1 | `state` | State (section 6) |
 | 11 | 1 | `error` | Error code (section 7) |
-| 12 | 2 | `flags` | Bit 0: PSRAM present; bit 1: SD card mounted |
+| 12 | 2 | `flags` | Bit 0: PSRAM present; bit 1: SD card mounted; bit 2: the file of the session is in the PSRAM, not on the SD card (section 10) |
 | 14 | 4 | `max_size` | Maximum size of a CRT file, in bytes |
 | 18 | 42 | reserved | 0 |
 | 60 | 4 | `crc` | CRC-32 of the bytes 0-59 |
@@ -144,7 +144,7 @@ request and to keep a session alive while the master waits for the network.
 | Offset | Size | Field | Description |
 |---|---|---|---|
 | 0 | 1 | `version` | Protocol version, 1 |
-| 1 | 1 | `flags` | Bit 0: start the cartridge at the end |
+| 1 | 1 | `flags` | Bit 0: start the cartridge at the end; bit 1: store it on the SD card also if the slave has the PSRAM (section 10) |
 | 2 | 2 | reserved | 0 |
 | 4 | 4 | `size` | File size in bytes, 0 if not known |
 | 8 | 2-128 | `name` | File name, UTF-8, terminated by 0 |
@@ -190,7 +190,9 @@ error page received in place of the file.
 If `size` is greater than `next_offset` some data is missing: the request is
 ignored and the master continues from `next_offset`. Otherwise the slave checks
 size and CRC, closes the file and gives it its final name. The new state is
-`STORED`, or `STARTING` if the start was requested in `BEGIN`.
+`STORED`, or `STARTING` if the start was requested in `BEGIN`. A file received in
+the PSRAM is read back and its CRC checked again (about 0.2 s for 2 MB): the
+slave does not answer meanwhile.
 
 ### ABORT
 
@@ -204,7 +206,7 @@ is `IDLE`. Ignored in the other states: it does not stop a cartridge.
 | 0 | `IDLE` | No transfer since the reset, or the last one was aborted |
 | 1 | `RECEIVING` | Transfer in progress |
 | 2 | `STORED` | File stored, start not requested |
-| 3 | `STARTING` | File stored, the cartridge is about to be started |
+| 3 | `STARTING` | File stored (or in the PSRAM), the cartridge is about to be started |
 | 4 | `RUNNING` | Cartridge started |
 | 5 | `ERROR` | Transfer failed, the reason is in `error` |
 
@@ -239,7 +241,7 @@ is `IDLE`. Ignored in the other states: it does not stop a cartridge.
 | 5 | `ERR_NOT_CRT` | Not a CRT file |
 | 6 | `ERR_SD` | No SD card, or it cannot be written |
 | 7 | `ERR_SD_FULL` | SD card full |
-| 8 | `ERR_FILE_CRC` | Wrong CRC of the whole file |
+| 8 | `ERR_FILE_CRC` | Wrong CRC of the whole file, or of the data read back from the PSRAM |
 | 9 | `ERR_START` | File stored, but the cartridge cannot be started |
 | 10 | `ERR_SESSION` | Request of another session |
 | 11 | `ERR_TIMEOUT` | No valid request for 10 s during the transfer |
@@ -318,13 +320,25 @@ File of 1300 bytes, the second block is damaged on the wire:
 
 ## 10. Files
 
-- The files are stored in `/REMOTE`, created if missing, with the name sent by
-  the master. An existing file with the same name is replaced only when the new
-  one is complete.
+- A file to start (`BEGIN` flag bit 0) is received in the PSRAM if the slave
+  has one (8 MB), unless the master sets the bit 1 "store": the SD card is not
+  used, not even needed, and the transfer is faster. The response flag bit 2
+  tells it. The cartridge is started from the PSRAM and is not in the menu; its
+  save files (EasyFlash `.sav`, GMod2 EEPROM `.eep`) are written in `/REMOTE`
+  with the name sent by the master, as if the CRT were there, and are found
+  again when the same cartridge is sent again. Without the SD card the changes
+  are lost at power off. The master sets "store" to have the CRT in the menu too.
+- Otherwise (no PSRAM, "store", or no start requested) the files are stored in
+  `/REMOTE`, created if missing, with the name sent by the master. An existing
+  file with the same name is replaced only when the new one is complete.
 - During the transfer the data is in `/REMOTE/TRANSFER.TMP`, deleted if the
   transfer fails.
 - The save files (EasyFlash `.sav`, GMod2 EEPROM) are next to the CRT as for any
-  other file, and are found again if the same cartridge is sent again.
+  other file, and are found again if the same cartridge is sent again, from the
+  PSRAM or stored. They are applied only if they match the CRT data: a different
+  cartridge with the same name ignores them, and replaces them when it saves.
+- A transfer to the PSRAM while a cartridge loaded in the PSRAM is running can
+  disturb it (both use the PSRAM): it is replaced at the end anyway.
 
 ## 11. Test vectors
 

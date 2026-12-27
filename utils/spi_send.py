@@ -16,6 +16,10 @@ Examples:
    spi_send.py --status
    spi_send.py game.crt
    spi_send.py --no-start --errors 5 game.crt
+   spi_send.py --store game.crt
+
+A file to start is received in the PSRAM of GOCart.64, if it has one, and not
+stored on its SD card: --store asks for the copy on the SD card too.
 """
 
 import argparse
@@ -32,6 +36,9 @@ RESPONSE_SIZE = 64
 BLOCK = 512
 
 CMD_STATUS, CMD_BEGIN, CMD_DATA, CMD_END, CMD_ABORT = 0x01, 0x10, 0x11, 0x12, 0x13
+
+BEGIN_FLAG_START, BEGIN_FLAG_STORE = 0x01, 0x02
+FLAG_PSRAM, FLAG_SD, FLAG_IN_PSRAM = 0x0001, 0x0002, 0x0004
 
 STATES = ["IDLE", "RECEIVING", "STORED", "STARTING", "RUNNING", "ERROR"]
 ST_IDLE, ST_RECEIVING, ST_STORED, ST_STARTING, ST_RUNNING, ST_ERROR = range(6)
@@ -170,8 +177,9 @@ class Link:
             if rsp:
                 return rsp
 
-    def send(self, name, data, start=True, progress=None):
-        """Send a file, returns the final response"""
+    def send(self, name, data, start=True, progress=None, store=False):
+        """Send a file, returns the final response. store: on the SD card also if
+        GOCart.64 has the PSRAM (a file that is not started is always stored)"""
         rsp = self.status()
         if rsp.version != PROTOCOL_VERSION:
             raise LinkError("protocol version %d not supported" % rsp.version)
@@ -181,7 +189,8 @@ class Link:
         # open the session
         while self.session in (0, rsp.session):
             self.session = random.randrange(1, 0x10000)
-        begin = struct.pack("<BBHI", PROTOCOL_VERSION, 1 if start else 0, 0, len(data)) + name + b"\0"
+        flags = (BEGIN_FLAG_START if start else 0) | (BEGIN_FLAG_STORE if store else 0)
+        begin = struct.pack("<BBHI", PROTOCOL_VERSION, flags, 0, len(data)) + name + b"\0"
         while True:
             self.request(CMD_BEGIN, 0, begin)
             rsp = self.request(CMD_STATUS)
@@ -234,6 +243,8 @@ def main(argv=None, spi=None):
                         help="SCK in Hz, max 16 MHz (default: %(default).0f), the FTDI has 30 MHz / n")
     parser.add_argument("--name", help="file name on the SD card")
     parser.add_argument("--no-start", action="store_true", help="only store the file")
+    parser.add_argument("--store", action="store_true",
+                        help="store the file on the SD card also when it is received in the PSRAM")
     parser.add_argument("--status", action="store_true", help="show the status of GOCart.64")
     parser.add_argument("--pause", type=float, default=0.0, metavar="MS",
                         help="pause between two transactions in ms (default: %(default)s)")
@@ -266,8 +277,8 @@ def main(argv=None, spi=None):
         if args.status:
             rsp = link.status()
             print("protocol %d, %s, %s, PSRAM: %s, SD card: %s, max file size: %d" %
-                  (rsp.version, rsp.state_name(), rsp.error_name(), "yes" if rsp.flags & 1 else "no",
-                   "yes" if rsp.flags & 2 else "no", rsp.max_size))
+                  (rsp.version, rsp.state_name(), rsp.error_name(), "yes" if rsp.flags & FLAG_PSRAM else "no",
+                   "yes" if rsp.flags & FLAG_SD else "no", rsp.max_size))
         if not args.file:
             return 0
 
@@ -279,10 +290,11 @@ def main(argv=None, spi=None):
                 print("\r%3d%%" % (done * 100 // size), end="", flush=True)
 
         t_send = time.monotonic()
-        rsp = link.send(name, data, not args.no_start, progress)
+        rsp = link.send(name, data, not args.no_start, progress, args.store)
         rate = len(data) / 1024 / (time.monotonic() - t_send)
-        print("\r%s, %d transactions, %d without answer, %.0f KB/s" %
-              (rsp.state_name(), link.transactions, link.invalid, rate))
+        print("\r%s%s, %d transactions, %d without answer, %.0f KB/s" %
+              (rsp.state_name(), " (PSRAM)" if rsp.flags & FLAG_IN_PSRAM else "",
+               link.transactions, link.invalid, rate))
         if rsp.state not in (ST_STORED, ST_RUNNING):
             raise LinkError(rsp.error_name())
         return 0

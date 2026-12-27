@@ -382,13 +382,23 @@ link and the shell is on USB only.
 ## SPI link
 
 GOCart.64 is an SPI slave (EXT header, mode 3, 16 MHz max, 3.3 V) for an external
-controller, that sends a CRT file: the file is stored in `/REMOTE` on the SD card
-and started. The protocol is described in [docs/spi_protocol.md](docs/spi_protocol.md).
-It is always enabled in the release builds, in the debug ones with `-DEXT_SPI=ON`.
+controller, that sends a CRT file and starts it. The protocol is described in
+[docs/spi_protocol.md](docs/spi_protocol.md). It is always enabled in the release
+builds, in the debug ones with `-DEXT_SPI=ON`.
+
+- With the PSRAM a file to start is received in the PSRAM and started from there:
+  the transfer is faster and does not write the CRT on the SD card. The saves
+  (EasyFlash `.sav`, GMod2 `.eep`) are still written in `/REMOTE` and found again
+  when the same cartridge is sent again; without the SD card they are lost at
+  power off. The controller can ask for the copy of the CRT on the SD card
+  ("store" flag), to have it in the menu.
+- Otherwise, and for a file not to start, the file is stored in `/REMOTE` on the
+  SD card and then started.
 
 `utils/spi_send.py` sends a file from a PC with an FTDI adapter (FT232H, FT2232H
 or FT4232H, with [pyftdi](https://github.com/eblot/pyftdi)); the wiring is in the
-script.
+script. `--store` asks for the copy of the CRT on the SD card, `--no-start` only
+stores it.
 
 ## Utilities
 

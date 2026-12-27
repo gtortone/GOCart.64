@@ -12,6 +12,8 @@
 #include "cartridge.h"
 #include "menu_sd.h"
 #include "psram.h"
+#include "Reader.h"
+#include "BufferReader.h"
 #include "ext_link.h"
 
 #define PROTOCOL_VERSION      1
@@ -34,9 +36,11 @@ static_assert(RESPONSE_CRC_OFFSET + 4 == EXT_RESPONSE_SIZE, "response layout");
 #define BEGIN_NAME_OFFSET     8
 
 #define BEGIN_FLAG_START      0x01
+#define BEGIN_FLAG_STORE      0x02     // stored on the SD card also with the PSRAM
 
 #define RESPONSE_FLAG_PSRAM   0x0001
 #define RESPONSE_FLAG_SD      0x0002
+#define RESPONSE_FLAG_IN_PSRAM 0x0004   // the file of the session is in the PSRAM
 
 #define TRANSFER_TIMEOUT_US   10000000
 #define START_DELAY_US        500000   // max wait for the master to read STARTING
@@ -44,6 +48,11 @@ static_assert(RESPONSE_CRC_OFFSET + 4 == EXT_RESPONSE_SIZE, "response layout");
 // blocks collected in RAM and written on the SD card together: a write of more
 // sectors takes little more than one of a single sector
 #define WRITE_BLOCKS          4
+
+// A file to start is received in the PSRAM, if there is one, above the
+// cartridge images (EF_PSRAM_MAX) and the REU memory: the SD card is not used
+#define PSRAM_FILE_OFFSET     0x400000u
+#define PSRAM_FILE            PSRAM_UNCACHED(PSRAM_FILE_OFFSET)
 
 #define CRT_SIGNATURE         "C64 CARTRIDGE   "
 #define CRT_SIGNATURE_LEN     16
@@ -95,6 +104,8 @@ static uint32_t declared_size;         // 0: not known
 static uint32_t file_crc;
 static bool last_block;                // a block shorter than 512 was received
 static bool start_requested;
+static bool in_psram;                  // received in the PSRAM, not on the SD card
+static uint32_t file_size;             // size of the complete file
 
 // blocks received (next_offset includes them) and not written yet
 static uint8_t write_buf[WRITE_BLOCKS * PAYLOAD_SIZE] __attribute__((aligned(4)));
@@ -164,6 +175,7 @@ static FRESULT close_file(void) {
 
 static void discard_file(void) {
    write_len = 0;
+   in_psram = false;
    if (!file_is_open)
       return;
    close_file();
@@ -242,6 +254,7 @@ static void cmd_begin(uint16_t new_session, const uint8_t *payload, uint32_t len
       return fail(ERR_VERSION);
 
    start_requested = payload[1] & BEGIN_FLAG_START;
+   bool store = payload[1] & BEGIN_FLAG_STORE;
    declared_size = get32(payload + 4);
 
    const char *name = (const char *)payload + BEGIN_NAME_OFFSET;
@@ -255,6 +268,13 @@ static void cmd_begin(uint16_t new_session, const uint8_t *payload, uint32_t len
 
    strcpy(path, EXT_DIR "/");
    strcat(path, name);
+
+   // a file to start without a copy on the SD card: in the PSRAM
+   if (start_requested && !store && psram_size() >= PSRAM_FILE_OFFSET + MAX_FILE_SIZE) {
+      in_psram = true;
+      printf("\next: receiving %s in the PSRAM (%lu bytes)\n", name, (unsigned long)declared_size);
+      return;
+   }
 
    FRESULT res = f_mkdir(EXT_DIR);
    if (res == FR_OK || res == FR_EXIST)
@@ -281,12 +301,16 @@ static void cmd_data(uint32_t offset, const uint8_t *data, uint32_t len) {
    if (offset + len > (declared_size ? declared_size : MAX_FILE_SIZE))
       return fail(ERR_SIZE);
 
-   // normally already written by ext_link_poll()
-   if (write_len + len > sizeof(write_buf) && !flush_blocks())
-      return;
+   if (in_psram) {
+      memcpy(PSRAM_FILE + offset, data, len);
+   } else {
+      // normally already written by ext_link_poll()
+      if (write_len + len > sizeof(write_buf) && !flush_blocks())
+         return;
 
-   memcpy(write_buf + write_len, data, len);
-   write_len += len;
+      memcpy(write_buf + write_len, data, len);
+      write_len += len;
+   }
 
    file_crc = crc32_update(file_crc, data, len);
    next_offset += len;
@@ -307,6 +331,27 @@ static void cmd_end(const uint8_t *payload, uint32_t len) {
       return fail(ERR_SIZE);
    if (get32(payload + 4) != file_crc)
       return fail(ERR_FILE_CRC);
+
+   if (in_psram) {
+      // the data read back from the PSRAM (write_buf is free)
+      uint32_t crc = 0;
+      for (uint32_t pos = 0; pos < size; pos += sizeof(write_buf)) {
+         uint32_t n = size - pos < sizeof(write_buf) ? size - pos : sizeof(write_buf);
+         memcpy(write_buf, PSRAM_FILE + pos, n);
+         crc = crc32_update(crc, write_buf, n);
+      }
+      if (crc != file_crc) {
+         printf("ext: PSRAM data differs\n");
+         return fail(ERR_FILE_CRC);
+      }
+      printf("ext: %lu bytes received in the PSRAM in %lu ms\n", (unsigned long)size,
+             (unsigned long)((time_us_32() - begin_time) / 1000));
+      file_size = size;
+      state = ST_STARTING;
+      start_time = time_us_32();
+      return;
+   }
+
    if (!flush_blocks())
       return;
 
@@ -392,6 +437,8 @@ void ext_link_response(uint8_t *frame) {
       flags |= RESPONSE_FLAG_PSRAM;
    if (filesystem_mounted())
       flags |= RESPONSE_FLAG_SD;
+   if (in_psram)
+      flags |= RESPONSE_FLAG_IN_PSRAM;
 
    memset(frame, 0, EXT_RESPONSE_SIZE);
    frame[0] = RESPONSE_MAGIC;
@@ -406,9 +453,26 @@ void ext_link_response(uint8_t *frame) {
    put32(frame + RESPONSE_CRC_OFFSET, crc32_update(0, frame, RESPONSE_CRC_OFFSET));
 }
 
+// start the CRT received in the PSRAM. The CRT is not on the SD card, but its
+// path gives the save files "<name>.sav" (EasyFlash) and "<name>.eep" (GMod2)
+// in EXT_DIR: they are found again when the same cartridge is sent again
+// (checked with the CRT data). Without the SD card the changes are not saved
+static bool __attribute__((noinline)) ext_run_psram(void) {
+   const char *save_name = NULL;
+   if (filesystem_mounted()) {
+      FRESULT res = f_mkdir(EXT_DIR);
+      if (res == FR_OK || res == FR_EXIST)
+         save_name = path;
+      else
+         printf("ext: SD error %d, changes not saved\n", res);
+   }
+   BufferReader br(PSRAM_FILE, file_size);
+   return run_cart(br, save_name) == 0;
+}
+
 EXT_EVENT ext_link_poll(void) {
 
-   if (state == ST_RECEIVING && write_len == sizeof(write_buf) && !flush_blocks())
+   if (state == ST_RECEIVING && !in_psram && write_len == sizeof(write_buf) && !flush_blocks())
       return EXT_UPDATED;
 
    if (state == ST_RECEIVING && time_us_32() - request_time > TRANSFER_TIMEOUT_US) {
@@ -418,7 +482,7 @@ EXT_EVENT ext_link_poll(void) {
 
    if (state == ST_STARTING && (start_now || time_us_32() - start_time > START_DELAY_US)) {
       start_now = false;
-      if (sd_run_crt(path)) {
+      if (in_psram ? ext_run_psram() : sd_run_crt(path)) {
          state = ST_RUNNING;
       } else {
          printf("ext: cartridge not started\n");
