@@ -19,7 +19,8 @@ Examples:
    spi_send.py --store game.crt
 
 A file to start is received in the PSRAM of GOCart.64, if it has one, and not
-stored on its SD card: --store asks for the copy on the SD card too.
+stored on its SD card (the saves still go to the SD card): --store asks for the
+copy of the CRT on the SD card too, to have it in the menu.
 """
 
 import argparse
@@ -244,7 +245,7 @@ def main(argv=None, spi=None):
     parser.add_argument("--name", help="file name on the SD card")
     parser.add_argument("--no-start", action="store_true", help="only store the file")
     parser.add_argument("--store", action="store_true",
-                        help="store the file on the SD card also when it is received in the PSRAM")
+                        help="store the CRT on the SD card also when it is received in the PSRAM")
     parser.add_argument("--status", action="store_true", help="show the status of GOCart.64")
     parser.add_argument("--pause", type=float, default=0.0, metavar="MS",
                         help="pause between two transactions in ms (default: %(default)s)")
