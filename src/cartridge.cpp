@@ -588,8 +588,12 @@ uint8_t run_cart(IDataReader &r, const char *file_name) {
             gmod2_eep = crt_buf + (uint32_t)(chunks + 1) * EF_CHUNK_SIZE;
          else
             printf("W: GMod2: no room for the EEPROM\n");
-         if (gmod2_eep)
-            gmod2_eep_start(file_name, gmod2_eep, GMOD2_EEP_SIZE);
+         if (gmod2_eep) {
+            // identity of the cartridge for the EEPROM file
+            const uint8_t *data = ef_psram ? EF_PSRAM_CHUNK(0) : crt_buf;
+            uint32_t hash = ef_save_hash(data, (uint32_t)chunks * EF_CHUNK_SIZE);
+            gmod2_eep_start(file_name, hash, gmod2_eep, GMOD2_EEP_SIZE);
+         }
          gmod2_eep_changes = 0;
          gmod2_eep_fill_req = 0;
          gmod2_active = true;

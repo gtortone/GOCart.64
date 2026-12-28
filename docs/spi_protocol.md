@@ -324,19 +324,18 @@ File of 1300 bytes, the second block is damaged on the wire:
   has one (8 MB), unless the master sets the bit 1 "store": the SD card is not
   used, not even needed, and the transfer is faster. The response flag bit 2
   tells it. The cartridge is started from the PSRAM and is not in the menu; its
-  save files (EasyFlash `.sav`, GMod2 EEPROM `.eep`) are written in `/REMOTE`
-  with the name sent by the master, as if the CRT were there, and are found
-  again when the same cartridge is sent again. Without the SD card the changes
-  are lost at power off. The master sets "store" to have the CRT in the menu too.
+  save files (EasyFlash `.sav`, GMod2 EEPROM `.eep`) are in `/SAVES` as for any
+  other CRT (below). Without the SD card the changes are lost at power off. The
+  master sets "store" to have the CRT in the menu too.
 - Otherwise (no PSRAM, "store", or no start requested) the files are stored in
   `/REMOTE`, created if missing, with the name sent by the master. An existing
   file with the same name is replaced only when the new one is complete.
 - During the transfer the data is in `/REMOTE/TRANSFER.TMP`, deleted if the
   transfer fails.
-- The save files (EasyFlash `.sav`, GMod2 EEPROM) are next to the CRT as for any
-  other file, and are found again if the same cartridge is sent again, from the
-  PSRAM or stored. They are applied only if they match the CRT data: a different
-  cartridge with the same name ignores them, and replaces them when it saves.
+- The save files (EasyFlash `.sav`, GMod2 EEPROM `.eep`) are in `/SAVES`, named
+  after the hash of the CRT data and the name sent by the master: the same
+  cartridge finds them again when it is sent again (from the PSRAM or stored,
+  with any name) or started from the SD card.
 - A transfer to the PSRAM while a cartridge loaded in the PSRAM is running can
   disturb it (both use the PSRAM): it is replaced at the end anyway.
 

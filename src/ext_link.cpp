@@ -453,19 +453,12 @@ void ext_link_response(uint8_t *frame) {
    put32(frame + RESPONSE_CRC_OFFSET, crc32_update(0, frame, RESPONSE_CRC_OFFSET));
 }
 
-// start the CRT received in the PSRAM. The CRT is not on the SD card, but its
-// path gives the save files "<name>.sav" (EasyFlash) and "<name>.eep" (GMod2)
-// in EXT_DIR: they are found again when the same cartridge is sent again
-// (checked with the CRT data). Without the SD card the changes are not saved
+// start the CRT received in the PSRAM. The CRT is not on the SD card, but it
+// has its save files (EasyFlash, GMod2 EEPROM) in /SAVES, found by the CRT
+// data as for a CRT on the SD card (see ef_save.cpp); its path gives the
+// name of a new save file. Without the SD card the changes are not saved
 static bool __attribute__((noinline)) ext_run_psram(void) {
-   const char *save_name = NULL;
-   if (filesystem_mounted()) {
-      FRESULT res = f_mkdir(EXT_DIR);
-      if (res == FR_OK || res == FR_EXIST)
-         save_name = path;
-      else
-         printf("ext: SD error %d, changes not saved\n", res);
-   }
+   const char *save_name = filesystem_mounted() ? path : NULL;
    BufferReader br(PSRAM_FILE, file_size);
    return run_cart(br, save_name) == 0;
 }

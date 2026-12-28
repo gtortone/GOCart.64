@@ -17,7 +17,7 @@ and uses its C64 launcher.
 - Raw ROM images (8K, 16K, Ultimax)
 - PRG and P00 programs
 - Disk and tape images: browse D64/D71/D81 and T64, load the programs
-- EasyFlash flash writes (EAPI) kept in a save file next to the CRT
+- EasyFlash flash writes (EAPI) kept in a save file in `/SAVES`, found by the CRT data
 - GMod2 EEPROM emulated and kept in a file next to the CRT
 - REU (RAM expansion, 1 MB with the PSRAM, else 256K) for the programs
 - Optional 8 MB QSPI PSRAM for cartridge images larger than the SRAM buffer
@@ -163,11 +163,16 @@ if the board has one (see [PSRAM](#psram)).
 - Flash writes and erases through the EAPI are supported: the EAPI of the
   cartridge is replaced by the Kung Fu Flash EAPI driver, served by the
   RP2350.
-- Changes are written to `<name>.sav` next to `<name>.crt`, one second after
-  the last write and before another file is started. The CRT file is never
+- Changes are written to `/SAVES/<hash>-<name>.sav`, one second after the
+  last write and before another file is started. The CRT file is never
   modified: delete the `.sav` file to restore the original cartridge.
-- The save file is checked against the CRT data (size and hash): a save file
-  of another cartridge is ignored.
+- `<hash>` (8 hex digits) comes from the CRT data, `<name>` is the CRT file
+  name, only to recognize the file. The same cartridge finds its save file
+  wherever it is started from: another directory, another file name, sent by
+  Meatloaf over the SPI link. Two different cartridges with the same name have
+  two save files. The header of the save file is checked too (size and hash).
+- A `<name>.sav` next to the CRT (older versions) is applied and moved to
+  `/SAVES` when the CRT is started.
 - The EF3 USB registers (`$DE09`, `$DE0A`) are emulated: the launcher uses
   them to load programs.
 
@@ -176,8 +181,10 @@ if the board has one (see [PSRAM](#psram)).
 - 8K banks at `$8000`, up to 512K.
 - The M93C86 serial EEPROM (2K, Microwire) is emulated, with all its
   commands (READ, WRITE, ERASE, EWEN, EWDS, ERAL, WRAL).
-- The EEPROM is loaded from `<name>.eep` (2K, raw) when the cartridge starts
-  and written one second after the last change.
+- The EEPROM is kept in `/SAVES/<hash>-<name>.eep` (2K, raw), found by the CRT
+  data as the EasyFlash save files (a `<name>.eep` next to the CRT is moved
+  there). It is loaded when the cartridge starts and written one second after
+  the last change.
 - The flash write mode is not emulated: games that save to the flash
   instead of the EEPROM do not keep their data.
 
@@ -397,9 +404,9 @@ builds, in the debug ones with `-DEXT_SPI=ON`.
 
 - With the PSRAM a file to start is received in the PSRAM and started from there:
   the transfer is faster and does not write the CRT on the SD card. The saves
-  (EasyFlash `.sav`, GMod2 `.eep`) are still written in `/REMOTE` and found again
-  when the same cartridge is sent again; without the SD card they are lost at
-  power off. The controller can ask for the copy of the CRT on the SD card
+  (EasyFlash `.sav`, GMod2 `.eep`) are still written in `/SAVES`, shared with the
+  same CRT started from the SD card; without the SD card they are lost at power
+  off. The controller can ask for the copy of the CRT on the SD card
   ("store" flag), to have it in the menu.
 - Otherwise, and for a file not to start, the file is stored in `/REMOTE` on the
   SD card and then started.

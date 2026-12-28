@@ -10,9 +10,17 @@
  * EasyFlash save file (see ef_save.h)
  *
  * Changes made by the cartridge through the EAPI (flash writes/erases) are
- * kept in a file next to the CRT: "<name>.crt" -> "<name>.sav". It holds the
- * 8K chunks (bank, ROML/ROMH) that differ from the CRT, so the CRT itself is
- * never modified and deleting the .sav restores the original cartridge.
+ * kept in a file in SAVE_DIR named after the CRT data: "<hash>-<name>.sav",
+ * hash: 8 hex digits of the FNV-1a of the CRT data, name: the CRT file name
+ * without the extension, only to recognize it. The same cartridge finds its
+ * save file wherever it is started from (any directory, a different name,
+ * sent by an external controller), and two cartridges with the same name
+ * do not share it. It holds the 8K chunks (bank, ROML/ROMH) that differ from
+ * the CRT, so the CRT itself is never modified and deleting the .sav restores
+ * the original cartridge.
+ *
+ * Save files of the older versions, next to the CRT ("<name>.crt" ->
+ * "<name>.sav"), are moved to SAVE_DIR when the CRT is started.
  *
  *   SAVE_HEADER, then for every chunk: SAVE_RECORD + 8K of data
  *
@@ -26,6 +34,8 @@
 #define SAVE_DELAY_US     (1000 * 1000)
 #define SAVE_EXT          ".sav"
 #define SAVE_TMP_EXT      ".tmp"
+#define SAVE_DIR          "/SAVES"
+#define SAVE_NAME_MAX     64          // bytes of the CRT name in the file name
 
 #pragma pack(push)
 #pragma pack(1)
@@ -74,7 +84,8 @@ uint32_t ef_save_hash(const uint8_t *data, uint32_t len) {
 }
 
 // "<dir>/<name>.crt" -> "<dir>/<name><ext>" in out (absolute: the directory
-// may change); false (out = "") if it does not fit in max bytes
+// may change); false (out = "") if it does not fit in max bytes. The save
+// file of the older versions
 static bool make_path(char *out, size_t max, const char *file_name, const char *ext) {
 
    out[0] = 0;
@@ -106,16 +117,83 @@ static bool make_path(char *out, size_t max, const char *file_name, const char *
    return true;
 }
 
-static bool save_set_path(const char *file_name) {
-   return make_path(save_path, sizeof(save_path), file_name, SAVE_EXT);
+// save file of the CRT data with that hash in out (max bytes): the existing
+// one in SAVE_DIR ("<hash>-*<ext>", true), or else the name of a new one,
+// with the CRT file name (false)
+static bool keyed_path(char *out, size_t max, const char *file_name, uint32_t hash, const char *ext) {
+
+   char pattern[8 + 2 + 8];
+   snprintf(pattern, sizeof(pattern), "%08lX-*%s", (unsigned long)hash, ext);
+
+   DIR dir;
+   FILINFO info;
+   bool found = false;
+   if (f_findfirst(&dir, &info, SAVE_DIR, pattern) == FR_OK) {
+      found = info.fname[0] != 0;
+      f_closedir(&dir);
+   }
+   if (found && strlen(SAVE_DIR) + 1 + strlen(info.fname) < max) {
+      snprintf(out, max, SAVE_DIR "/%s", info.fname);
+      return true;
+   }
+
+   // new file: "<hash>-<CRT file name without directory and extension><ext>"
+   const char *base = strrchr(file_name, '/');
+   base = base ? base + 1 : file_name;
+   const char *colon = strchr(base, ':');
+   if (colon)
+      base = colon + 1;
+   size_t len = strlen(base);
+   const char *dot = strrchr(base, '.');
+   if (dot && dot != base)
+      len = dot - base;
+   if (len > SAVE_NAME_MAX)
+      len = SAVE_NAME_MAX;
+   snprintf(out, max, SAVE_DIR "/%08lX-%.*s%s", (unsigned long)hash, (int)len, base, ext);
+   return false;
 }
 
-// apply the save file to the cartridge data (before core1 starts)
-static void save_load(void) {
+static bool file_exists(const char *path) {
+   FILINFO info;
+   return f_stat(path, &info) == FR_OK;
+}
+
+// move a save file of the older versions to its place in SAVE_DIR (path):
+// false if it stays where it is
+static bool move_old_save(const char *old_path, const char *path) {
+   FRESULT res = f_mkdir(SAVE_DIR);
+   if (res == FR_OK || res == FR_EXIST)
+      res = f_rename(old_path, path);
+   if (res == FR_OK)
+      printf("save file moved to %s\n", path);
+   else
+      printf("W: cannot move %s to %s (%d)\n", old_path, path, res);
+   return res == FR_OK;
+}
+
+// save file of a cartridge just loaded (save_path), "" = not saved. old_path
+// (max bytes): the save file of the older versions next to the CRT, if it
+// exists and there is none in SAVE_DIR, otherwise ""
+static void set_save_path(const char *file_name, uint32_t hash, const char *ext,
+                          char *old_path, size_t max) {
+   old_path[0] = 0;
+   if (!file_name) {
+      save_path[0] = 0;
+      return;
+   }
+   if (keyed_path(save_path, sizeof(save_path), file_name, hash, ext))
+      return;
+   if (make_path(old_path, max, file_name, ext) && !file_exists(old_path))
+      old_path[0] = 0;
+}
+
+// apply the save file to the cartridge data (before core1 starts): true if
+// it is for this cartridge
+static bool save_load(const char *path) {
 
    FIL file;
-   if (!file_open(&file, save_path, FA_READ))
-      return;     // no save file yet
+   if (!file_open(&file, path, FA_READ))
+      return false;     // no save file yet
 
    SAVE_HEADER h;
    bool ok = file_read(&file, &h, sizeof(h)) == sizeof(h) &&
@@ -123,9 +201,9 @@ static void save_load(void) {
              h.version == SAVE_VERSION;
 
    if (ok && (h.crt_size != save_crt_size || h.crt_hash != save_crt_hash)) {
-      printf("W: %s is for another cartridge, ignored\n", save_path);
+      printf("W: %s is for another cartridge, ignored\n", path);
       file_close(&file);
-      return;
+      return false;
    }
 
    uint16_t n = 0;
@@ -144,9 +222,18 @@ static void save_load(void) {
    file_close(&file);
 
    if (ok)
-      printf("EasyFlash: %d chunks loaded from %s\n", n, save_path);
+      printf("EasyFlash: %d chunks loaded from %s\n", n, path);
    else
-      printf("E: %s not valid\n", save_path);
+      printf("E: %s not valid\n", path);
+   return ok;
+}
+
+// SAVE_DIR for a new save file
+static bool make_save_dir(const char *path) {
+   if (strncmp(path, SAVE_DIR "/", strlen(SAVE_DIR) + 1) != 0)
+      return true;
+   FRESULT res = f_mkdir(SAVE_DIR);
+   return res == FR_OK || res == FR_EXIST;
 }
 
 // a chunk was changed by the cartridge
@@ -187,7 +274,8 @@ void ef_save_flush(void) {
       h.chunks += save_is_modified(bank, false) + save_is_modified(bank, true);
 
    FIL file;
-   bool ok = file_open(&file, tmp_path, FA_WRITE | FA_CREATE_ALWAYS) &&
+   bool ok = make_save_dir(save_path) &&
+             file_open(&file, tmp_path, FA_WRITE | FA_CREATE_ALWAYS) &&
              file_write(&file, &h, sizeof(h)) == sizeof(h);
 
    for (uint8_t bank = 0; ok && bank < EF_BANKS; bank++) {
@@ -225,10 +313,21 @@ void ef_save_stop(void) {
 void ef_save_start(const char *file_name, uint32_t crt_size, uint32_t crt_hash) {
    save_crt_size = crt_size;
    save_crt_hash = crt_hash;
-   if (file_name && save_set_path(file_name))
-      save_load();
-   else
+
+   char old_path[sizeof(save_path)];
+   set_save_path(file_name, crt_hash, SAVE_EXT, old_path, sizeof(old_path));
+   if (!save_path[0]) {
       printf("W: EasyFlash changes will not be saved\n");
+      return;
+   }
+
+   if (!old_path[0]) {
+      save_load(save_path);
+   } else if (save_load(old_path)) {
+      // older save file of this cartridge: moved, or used where it is
+      if (!move_old_save(old_path, save_path))
+         strcpy(save_path, old_path);
+   }
 }
 
 // the cartridge stopped writing: time to write the save file
@@ -237,10 +336,12 @@ bool ef_save_due(void) {
 }
 
 /*
- * GMod2 EEPROM file "<name>.eep" next to the CRT: the 2K of the 93C86
- * EEPROM, raw (word n: byte 2n high, 2n + 1 low). Loaded when the CRT is
- * started (erased if missing), written EEP_DELAY_US after the last EEPROM
- * write (the cartridge keeps running), or when the cartridge is stopped.
+ * GMod2 EEPROM file "<hash>-<name>.eep" in SAVE_DIR, as the EasyFlash save
+ * file (hash of the CRT data; one of the older versions next to the CRT,
+ * "<name>.eep", is moved there): the 2K of the 93C86 EEPROM, raw (word n:
+ * byte 2n high, 2n + 1 low). Loaded when the CRT is started (erased if
+ * missing), written EEP_DELAY_US after the last EEPROM write (the cartridge
+ * keeps running), or when the cartridge is stopped.
  */
 #define EEP_EXT           ".eep"
 #define EEP_DELAY_US      (1000 * 1000)
@@ -251,7 +352,23 @@ static uint32_t eep_seen;                         // changes counter seen
 static bool eep_pending;
 static uint64_t eep_last_change;
 
-void gmod2_eep_start(const char *file_name, uint8_t *data, uint32_t size) {
+// read the EEPROM file: true if valid
+static bool eep_load(const char *path, uint8_t *data, uint32_t size) {
+   FIL file;
+   if (!file_open(&file, path, FA_READ))
+      return false;     // no EEPROM file yet
+   bool ok = file_read(&file, data, size) == size;
+   file_close(&file);
+   if (ok) {
+      printf("GMod2: EEPROM loaded from %s\n", path);
+   } else {
+      memset(data, 0xFF, size);
+      printf("E: %s not valid\n", path);
+   }
+   return ok;
+}
+
+void gmod2_eep_start(const char *file_name, uint32_t crt_hash, uint8_t *data, uint32_t size) {
 
    eep_data = data;
    eep_size = size;
@@ -259,21 +376,18 @@ void gmod2_eep_start(const char *file_name, uint8_t *data, uint32_t size) {
    eep_seen = 0;
    memset(data, 0xFF, size);
 
-   if (!file_name || !make_path(eep_path, sizeof(eep_path), file_name, EEP_EXT)) {
+   char old_path[sizeof(eep_path)];
+   set_save_path(file_name, crt_hash, EEP_EXT, old_path, sizeof(old_path));
+   if (!eep_path[0]) {
       printf("W: GMod2 EEPROM changes will not be saved\n");
       return;
    }
 
-   FIL file;
-   if (!file_open(&file, eep_path, FA_READ))
-      return;     // no EEPROM file yet
-   bool ok = file_read(&file, data, size) == size;
-   file_close(&file);
-   if (ok) {
-      printf("GMod2: EEPROM loaded from %s\n", eep_path);
-   } else {
-      memset(data, 0xFF, size);
-      printf("E: %s not valid\n", eep_path);
+   if (!old_path[0]) {
+      eep_load(eep_path, data, size);
+   } else if (eep_load(old_path, data, size)) {
+      if (!move_old_save(old_path, eep_path))
+         strcpy(eep_path, old_path);
    }
 }
 
@@ -288,7 +402,8 @@ static void eep_flush(void) {
    strcat(tmp_path, SAVE_TMP_EXT);
 
    FIL file;
-   bool ok = file_open(&file, tmp_path, FA_WRITE | FA_CREATE_ALWAYS) &&
+   bool ok = make_save_dir(eep_path) &&
+             file_open(&file, tmp_path, FA_WRITE | FA_CREATE_ALWAYS) &&
              file_write(&file, (void *)eep_data, eep_size) == eep_size;
    ok = file_close(&file) && ok;
    if (ok) {
