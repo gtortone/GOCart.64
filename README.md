@@ -22,7 +22,7 @@ and uses its C64 launcher.
 - REU (RAM expansion, 1 MB with the PSRAM, else 256K) for the programs
 - Optional 8 MB QSPI PSRAM for cartridge images larger than the SRAM buffer
 - Bus timing calibration cartridge: finds the timing that works on your C64
-- Clean start: C64 RAM, VIC-II and SID cleared before every launch
+- Clean start before every launch: VIC-II and SID cleared, C64 RAM filled with the power-on pattern (64 bytes $00, 64 bytes $FF)
 - The menu starts from the directory of the last launched file
 - Debug shell (USB and UART) with diagnostic tools
 - SPI link: an external controller can send a CRT file and start it
@@ -430,6 +430,7 @@ stores it.
 | `utils/mkcart_streamtest.py` | EF3 USB transfer test CRT (with the VIC-II stealing the bus) |
 | `utils/mkprg_reutest.py` | REU test PRG (all the transfer types, with badlines and sprites) |
 | `utils/spi_send.py` | Send a CRT file with the SPI link (FTDI adapter) |
+| `utils/c64_clean.s` | 6502 source of the clean start (C64 memory filled with the power-on pattern) |
 | `utils/crt_scan.py` | List the hardware type of every CRT file in a directory tree |
 | `utils/ef_repack.py` | Split large EasyLoader EasyFlash compilations into smaller CRT files |
 

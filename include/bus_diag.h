@@ -66,7 +66,8 @@ struct BusCrashDetect {
 
 /*
  * EF_DEBUG_CPU_TRACE (needs a DEBUG build)
- *   1: every C64 cycle of a running EasyFlash cartridge (address, R/W, data,
+ *   1: every C64 cycle of a running EasyFlash or normal (8K, 16K, Ultimax)
+ *      cartridge (address, R/W, data,
  *      select lines, BA) is recorded by core1 in a ring buffer at the end of
  *      crt_buf, like a logic analyzer. Recording stops CPU_TRACE_POST cycles
  *      after the CPU reads a trigger address outside the cartridge ROM
