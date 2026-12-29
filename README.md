@@ -100,8 +100,10 @@ without JiffyDOS gets the normal KERNAL LOAD.
 
 The routine comes from the Meatloaf launcher
 [mll64](https://github.com/gtortone/meatloaf-launcher) and has the same limits:
-it is in $02A7-$02FF and in the cassette buffer ($0334-$03FC), so a program that
-uses that memory stops (turn the fast LOAD off for it); during a LOAD the sprites
+it is in $0293-$02A0, $02A7-$02FF and in the cassette buffer ($0334-$03FF). It
+checks itself at each LOAD: if a program has overwritten it, as many compressed
+games do while they unpack, the KERNAL does the LOAD, slower. Only a program that
+uses $0293-$02B1 stops (turn the fast LOAD off for it). During a LOAD the sprites
 are not shown and RUN/STOP does not work. Programs with their own fast loader
 are not affected.
 

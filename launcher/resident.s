@@ -6,8 +6,11 @@
 ; vector goes to it, so the boot command and the programs that load other
 ; files use JiffyDOS.
 ;
-; Only in the memory that the KERNAL does not use without a cassette: $02A7 and
-; the cassette buffer. A program that writes there cannot be used with it.
+; Only in the memory that the KERNAL does not use without a cassette and RS-232:
+; $0293, $02A7 and the cassette buffer. Many compressed programs keep their
+; tables in the cassette buffer, so the vector goes to a short routine that looks
+; if the fast LOAD is still there: if it is not, the KERNAL does the LOAD. Only
+; that routine, $0293-$02B1, must not be overwritten.
 ;
 ; It does what the KERNAL does (error codes, status, end address, secondary
 ; address) but for the STOP key and the messages. A verify, a directory and the
@@ -25,6 +28,7 @@
 ILOAD   = $0330                 ; vector
 VERCK   = $93                   ; 0 for a load: then it is free
 C3PO    = $94                   ; a byte waits to be sent under ATN
+R2D2    = $A3                   ; free while receiving, but bit 7 must be 0
 BSOUR   = $95                   ; byte to send, free while receiving
 TSFCNT  = $A5                   ; the same for these
 TBTCNT  = $A4
@@ -55,8 +59,11 @@ PART1   = $0334
 PART1_MAX = $0400 - PART1
 PART2   = $02A7
 PART2_MAX = $0300 - PART2
+SAMPLE  = $02C8                 ; in a sprite, if there is one: $02C0-$02FE
+GUARD   = $0293                 ; up to $02A0: $02A1 is used by the KERNAL
+GUARD_MAX = $02A1 - GUARD
 
-        .code
+        .segment "RESIDENT"     ; no space for it in the rest of the ROM
 
 ; resident_install: copy the fast LOAD for the drive in A (it must have
 ; JiffyDOS, see jiffy_probe) and set the LOAD vector. Interrupts off.
@@ -72,15 +79,30 @@ resident_install:
         sta     PART2-1,x
         dex
         bne     @copy2
+        ldx     #guard_size
+@copy3: lda     guard-1,x
+        sta     GUARD-1,x
+        dex
+        bne     @copy3
         pla
         sta     r_dev+1         ; in the copy
         ora     #$40
         sta     r_talk+1
-        lda     #<r_run
+        lda     SAMPLE
+        sta     r_same+1
+        txa                     ; the sum that g_run expects to find
+        ldx     #part1_size
+@sum:   eor     PART1-1,x
+        dex
+        bne     @sum
+        sta     g_sum+1
+        lda     #<g_run
         sta     ILOAD
-        lda     #>r_run
+        lda     #>g_run
         sta     ILOAD+1
         rts
+
+        .code
 
 ; jiffy_probe: C = 1 if the drive in A answers with JiffyDOS. A TALK with the
 ; pause before the last bit that asks for JiffyDOS (as _io_talk in the
@@ -180,11 +202,28 @@ p_send_bit:
 ; its own segment at the end of the ROM (see ld.crt.cfg)
         .segment "RESIDENT"
 
+; Is part 1 as it was copied? Nothing in it changes when it is used. A is 0 for
+; a LOAD, X and Y are free
+guard:
+        .org    GUARD
+g_run:  tax                     ; verify?
+        bne     g_rom
+        ldy     #part1_size
+g_loop: eor     PART1-1,y
+        dey
+        bne     g_loop
+        beq     g_sum           ; over the variables of the KERNAL
+g_stop:
+        .reloc
+guard_size = g_stop - g_run
+        .assert guard_size <= GUARD_MAX, error, "resident guard too big"
+
 part1:
         .org    PART1
-r_run:  tax                     ; verify?
+r_run:  ldy     SAMPLE          ; part 2: only one byte
+r_same: cpy     #0              ; from resident_install
         bne     r_rom
-        ldy     FA
+        ldy     FA              ; X is 0
 r_dev:  cpy     #8
         bne     r_rom
         ldy     FNLEN
@@ -194,33 +233,36 @@ r_dev:  cpy     #8
         beq     r_rom
         stx     STATUS
         lda     SA
-        sta     r_sa+1
+        sta     EAL+1           ; free until the load address comes
         lda     #$60
         sta     SA
         jsr     OPENI
-        jsr     t_run
+        sei
+r_talk: lda     #$48
+        sta     BSOUR
+        jsr     t_run           ; gives X = 0
+        lda     CTRL1
         sec                     ; the lines to avoid move with the vertical
         sbc     #2              ; scroll. The other bits do not count
-        sta     r_line+1
+        and     #7
+        sta     R2D2
         lda     SPENA
         pha
-        lda     #0
-        sta     SPENA
+        stx     SPENA
 
         jsr     r_get           ; the load address
         sta     EAL
         ldx     STATUS
         bne     r_end           ; no file
         jsr     r_get
-        sta     EAL+1
-r_sa:   lda     #0
-        bne     r_loop
-        lda     MEMUSS
-        sta     EAL
+        ldx     EAL+1           ; the secondary address
+        bne     r_addr
+        ldx     MEMUSS
+        stx     EAL
         lda     MEMUSS+1
-        sta     EAL+1
+r_addr: sta     EAL+1
 
-r_loop: ldx     STATUS          ; $40 after the last byte, $42 for an error
+r_loop: ldx     STATUS          ; $40 after the last byte, $41 for an error
         bne     r_end
         jsr     r_get
         ldy     #0
@@ -234,15 +276,14 @@ r_end:  pla
         sta     SPENA
         jsr     UNTALK
         lda     STATUS
-        and     #$02
-        bne     r_error
+        lsr
+        bcs     r_error
         jsr     CLOSEI
         jmp     LOADEND
 r_error:
         jmp     NOTFND
 
-r_rom:  txa
-        jmp     NLOAD
+r_rom:  jmp     g_rom
 
 ; Next byte in A. As the loader in launch.s, but the interrupts are on between
 ; the bytes as with the KERNAL
@@ -251,7 +292,7 @@ r_get:  sei
         bvc     @clk
 r_wait: lda     RASTER
         sec
-r_line: sbc     #1              ; the first of the lines to avoid
+        sbc     R2D2            ; the first of the lines to avoid
         and     #7
         cmp     #3
         bcc     r_wait
@@ -270,10 +311,9 @@ r_line: sbc     #1              ; the first of the lines to avoid
         cli
         asl                     ; C = DATA, N = CLK
         bpl     @more
-        lda     #$40
-        bcc     @stat
-        lda     #$42
-@stat:  sta     STATUS
+        lda     #$20            ; $40 for the end, $41 for an error
+        rol
+        sta     STATUS
 @more:  lda     VERCK
         rts
 r_stop:
@@ -281,15 +321,18 @@ r_stop:
 part1_size = r_stop - r_run
         .assert part1_size <= PART1_MAX, error, "resident part 1 too big"
 
-; TALK, with the pause before the last bit that asks for JiffyDOS: the drive
-; is known to have it. Then the constants to receive, and CTRL1 in A
+; The end of the guard, then TALK, with the pause before the last bit that asks
+; for JiffyDOS: the drive is known to have it. DATA was released by OPENI. Then
+; the constants to receive
 part2:
         .org    PART2
-t_run:  sei
-r_talk: lda     #$48
-        sta     BSOUR
-        jsr     DATAHI
-        lda     PORT
+g_sum:  cmp     #0              ; from resident_install
+        bne     g_rom
+        jmp     r_run
+g_rom:  txa
+        jmp     NLOAD
+
+t_run:  lda     PORT
         ora     #ATN_LOW
         sta     PORT
         jsr     CLKLO
@@ -323,9 +366,8 @@ r_talk: lda     #$48
         lda     TBTCNT
         ora     #DATA_LOW
         sta     TSFCNT
-        lda     CTRL1
 t_rts:  rts
 t_stop:
         .reloc
-part2_size = t_stop - t_run
+part2_size = t_stop - PART2
         .assert part2_size <= PART2_MAX, error, "resident part 2 too big"
