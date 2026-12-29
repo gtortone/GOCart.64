@@ -2969,12 +2969,62 @@ struct Ef3Cart {
    }
 };
 
+/*
+ * EF3 USB mode for a program without the REU: Ef3Cart until the loader has
+ * finished, then nothing at all. Its RAM at $DF00 stays visible after the
+ * cartridge is turned off, as on an EasyFlash, and a program that looks for a
+ * REU finds it there: it writes $DF02-$DF05 and reads them back (Sky Shark).
+ * As in ReuCart, the loader is over after the second $DE02 write that turns
+ * the cartridge off, at the first read outside $DFxx.
+ */
+struct Ef3ProgCart {
+
+   static constexpr uint32_t COMMIT_SEL = Ef3Cart::COMMIT_SEL;
+
+   enum : uint32_t { LOADING, LEAVING, OFF };
+
+   Ef3Cart ef3;
+   uint32_t state;
+   uint32_t kills;         // $DE02 writes that turned the cartridge off
+
+   CART_METHOD bool cpu_read(uint32_t control, uint8_t &data) {
+      if (state == OFF)
+         return false;
+      return ef3.cpu_read(control, data);
+   }
+
+   CART_METHOD void commit(uint32_t control) {
+      if (state == OFF)
+         return;
+      ef3.commit(control);
+      if (!(control & (RW_MASK | IO1_MASK)) && (bus_addr(control) & 0xFF) == 0x02 &&
+          ef_mode_table[bus_data(control) & 0x07] == EF_MODE_OFF && ++kills == 2)
+         state = LEAVING;
+   }
+
+   CART_METHOD void cycle(uint32_t control) {
+      // 6510 read (BA high: not a VIC-II fetch) outside the loader
+      if (state == LEAVING && (control & RW_MASK) && (control & BA_MASK) &&
+          (bus_addr(control) >> 8) != 0xDF)
+         state = OFF;
+   }
+
+   CART_METHOD void early_commit(uint32_t control) {
+      if (state != OFF)
+         ef3.early_commit(control);
+   }
+
+   CART_METHOD bool vic_enabled(void) { return state != OFF && ef3.vic_enabled(); }
+
+   CART_METHOD uint8_t vic_read(uint32_t addr) { return ef3.vic_read(addr); }
+};
+
 CART_FUNC void __time_critical_func(run_cart_ef3)(void) {
 
    core1_args_t *p = (core1_args_t*) multicore_fifo_pop_blocking();
 
    // launcher boots in Ultimax mode
-   Ef3Cart cart = { p->crt_buf, true, ROM_MASK_ULTIMAX };
+   Ef3ProgCart cart = { { p->crt_buf, true, ROM_MASK_ULTIMAX }, Ef3ProgCart::LOADING, 0 };
 
    c64_reset();
    /* uint32_t irqstatus = */ save_and_disable_interrupts();
